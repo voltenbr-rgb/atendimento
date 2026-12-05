@@ -1,0 +1,355 @@
+@import "tailwindcss";
+
+/* Alternância Claro/Escuro por classe .dark no <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ===== Tokens de cor (branco + azul clarinho) ===== */
+:root {
+  --bg: #eef5fc;
+  --card: #ffffff;
+  --soft: #e5f0fb;
+  --ink: #0f1f33;
+  --muted: #62748a;
+  --line: #d9e5f2;
+  --accent: #a8d5f7;
+  --accent-strong: #4f9fe0;
+  --accent-ink: #0a2a47;
+  --nav: #17283d;
+  --nav-ink: #e8f1fb;
+  --danger: #dc2626;
+  --ok: #16a34a;
+  color-scheme: light;
+}
+.dark {
+  --bg: #0a121e;
+  --card: #132033;
+  --soft: #1a2c46;
+  --ink: #e8f0fa;
+  --muted: #94a7bf;
+  --line: #23364f;
+  --accent: #7cc0f2;
+  --accent-strong: #5aaaf0;
+  --accent-ink: #06223d;
+  --nav: #1b2c45;
+  --nav-ink: #e8f1fb;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-nav: var(--nav);
+  --color-nav-ink: var(--nav-ink);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+}
+
+html {
+  background: var(--bg);
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button:not(:disabled),
+[role="button"] {
+  cursor: pointer;
+}
+
+/* Barra de rolagem discreta */
+.scroll-thin::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 99px;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.anim-in {
+  animation: fadeUp 0.25s ease both;
+}
+
+/* =====================================================================
+   DOCUMENTOS (papel A4) — sempre branco/preto, independente do tema
+   Retrato:  210x297mm, margens 14mm (v) / 16mm (h)  → área útil 178x269mm
+   Paisagem: 297x210mm, margens 10mm (v) / 14mm (h)  → área útil 269x190mm
+   ===================================================================== */
+.sheet {
+  width: 210mm;
+  min-height: 297mm;
+  background: #fff;
+  color: #111;
+  padding: 14mm 16mm;
+  box-sizing: border-box;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  position: relative;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.sheet.landscape {
+  width: 297mm;
+  min-height: 210mm;
+  height: 210mm;
+  padding: 10mm 14mm;
+  overflow: hidden;
+}
+.sheet * {
+  box-sizing: border-box;
+}
+.doc-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #1b3a5c;
+  margin-bottom: 14px;
+}
+.doc-logo {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.doc-logo-ph {
+  width: 62px;
+  height: 62px;
+  border-radius: 8px;
+  background: #e5f0fb;
+  color: #1b3a5c;
+  display: grid;
+  place-items: center;
+  font: 700 22px/1 Arial, sans-serif;
+}
+.doc-emp {
+  flex: 1;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.doc-emp b {
+  display: block;
+  font-size: 14pt;
+  color: #1b3a5c;
+  letter-spacing: 0.02em;
+}
+.doc-emp span {
+  display: block;
+  font-size: 8.5pt;
+  color: #444;
+  line-height: 1.35;
+}
+.doc-num {
+  text-align: right;
+  font: 8.5pt Arial, sans-serif;
+  color: #444;
+}
+.doc-num b {
+  display: block;
+  font-size: 11pt;
+  color: #1b3a5c;
+}
+.doc-title {
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font: 700 13pt Arial, sans-serif;
+  color: #1b3a5c;
+  margin: 4px 0 14px;
+}
+.doc-sec {
+  font: 700 8.5pt Arial, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #1b3a5c;
+  background: #e5f0fb;
+  padding: 4px 8px;
+  border-left: 3px solid #4f9fe0;
+  margin: 12px 0 8px;
+}
+.doc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+}
+.doc-grid.c3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.doc-f {
+  min-height: 11mm;
+}
+.doc-f.s2 {
+  grid-column: span 2;
+}
+.doc-f.s3 {
+  grid-column: span 3;
+}
+.doc-f small {
+  display: block;
+  font: 7.5pt Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #666;
+}
+.doc-f div {
+  border-bottom: 1px solid #999;
+  min-height: 5.6mm;
+  padding: 1px 2px;
+  font-size: 10.5pt;
+  overflow-wrap: anywhere;
+}
+.doc-p {
+  text-align: justify;
+  margin: 8px 0;
+}
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 9.5pt Arial, sans-serif;
+  margin-top: 6px;
+}
+.doc-table th {
+  background: #1b3a5c;
+  color: #fff;
+  text-align: left;
+  padding: 5px 8px;
+  font-size: 8.5pt;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.doc-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #ccd6e2;
+}
+.doc-table .r {
+  text-align: right;
+  white-space: nowrap;
+}
+.doc-total {
+  display: flex;
+  justify-content: flex-end;
+  font: 700 12pt Arial, sans-serif;
+  color: #1b3a5c;
+  margin-top: 8px;
+  gap: 16px;
+}
+.doc-sign {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 26mm;
+  font: 9pt Arial, sans-serif;
+  text-align: center;
+}
+.doc-sign div {
+  border-top: 1px solid #222;
+  padding-top: 4px;
+}
+.doc-foot {
+  margin-top: 14px;
+  text-align: center;
+  font: 8pt Arial, sans-serif;
+  color: #666;
+}
+.doc-check {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  font: 9.5pt Arial, sans-serif;
+}
+.doc-check span::before {
+  content: "☐ ";
+}
+
+/* Placa (paisagem) */
+.placa {
+  height: 100%;
+  border: 3px double #1b3a5c;
+  padding: 8mm 12mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  font-family: Georgia, serif;
+}
+
+/* ===== Visualização na tela / Exportação / Impressão ===== */
+.export-root {
+  position: fixed;
+  left: -100000px;
+  top: 0;
+  pointer-events: none;
+}
+.export-root .sheet {
+  margin-bottom: 10px;
+}
+.print-root {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm 16mm;
+}
+@page land {
+  size: A4 landscape;
+  margin: 10mm 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block !important;
+  }
+  .print-root .sheet {
+    width: auto;
+    padding: 0;
+    min-height: 267mm;
+    break-after: page;
+    page-break-after: always;
+    box-shadow: none;
+  }
+  .print-root .sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  .print-root .sheet.landscape {
+    page: land;
+    height: 188mm;
+    min-height: 188mm;
+    padding: 0;
+  }
+  .print-root .sheet.landscape,
+  .print-root .sheet.landscape:last-child {
+    break-after: page;
+  }
+  .print-root .sheet.landscape:last-child {
+    break-after: auto;
+  }
+}

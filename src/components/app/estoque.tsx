@@ -1,0 +1,285 @@
+"use client";
+/** Controle de estoque: urnas (foto, valor, descrição, quantidade), coroas artificiais e descontos. */
+import { useCallback, useEffect, useState } from "react";
+import { Badge, Btn, Card, Field, Icon, Input, Modal, Select, Spinner, Textarea, useToast } from "@/components/ui";
+import { FotoUpload } from "@/components/app/foto-upload";
+import type { Coroa, Urna, ViewProps } from "@/components/app/types";
+import { api, brl, comDesconto } from "@/lib/client";
+
+/** Copia texto com fallback para ambientes sem Clipboard API. */
+export async function copiar(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = texto;
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    return ok;
+  }
+}
+
+/** Editor de coroas/tamanhos — reutilizado no modal da página pública. */
+export function CoroasEditor({ lojaId, inicial, onSaved, canEdit = true }: { lojaId: number; inicial: Coroa[]; onSaved?: (c: Coroa[]) => void; canEdit?: boolean }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<Coroa[]>(inicial);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setRows(inicial), [inicial]);
+
+  const set = (i: number, p: Partial<Coroa>) => setRows((r) => r.map((x, idx) => (idx === i ? { ...x, ...p } : x)));
+
+  async function salvar() {
+    setSaving(true);
+    try {
+      const r = await api<{ coroas: Coroa[] }>("/api/estoque/coroas", { method: "PUT", body: { lojaId, coroas: rows } });
+      setRows(r.coroas);
+      onSaved?.(r.coroas);
+      toast("Coroas salvas");
+    } catch (e) {
+      toast((e as Error).message, "erro");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="hidden grid-cols-[1fr_110px_90px_70px_36px] gap-2 px-1 pb-1 text-xs text-muted sm:grid">
+        <span>Tamanho</span><span>Valor (R$)</span><span>Qtd.</span><span>Ativa</span><span />
+      </div>
+      <div className="grid gap-2">
+        {rows.map((c, i) => (
+          <div key={c.id ?? `n${i}`} className="grid grid-cols-2 items-center gap-2 rounded-2xl bg-bg/60 p-2 sm:grid-cols-[1fr_110px_90px_70px_36px] sm:bg-transparent sm:p-0">
+            <Input disabled={!canEdit} className="col-span-2 sm:col-span-1" placeholder="Ex.: Média" value={c.tamanho} onChange={(e) => set(i, { tamanho: e.target.value })} />
+            <Input disabled={!canEdit} type="number" min={0} step="0.01" value={c.valor} onChange={(e) => set(i, { valor: Number(e.target.value) })} />
+            <Input disabled={!canEdit} type="number" min={0} value={c.quantidade} onChange={(e) => set(i, { quantidade: Number(e.target.value) })} />
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input disabled={!canEdit} type="checkbox" checked={c.ativo} onChange={(e) => set(i, { ativo: e.target.checked })} className="h-4 w-4 accent-[var(--accent-strong)]" /> <span className="sm:hidden">Ativa</span>
+            </label>
+            {canEdit && (
+              <button onClick={() => setRows((r) => r.filter((_, idx) => idx !== i))} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger" title="Remover">
+                <Icon name="trash" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Btn size="sm" onClick={() => setRows((r) => [...r, { tamanho: "", valor: 0, quantidade: 0, descontoPct: 0, ativo: true }])}><Icon name="plus" className="h-3.5 w-3.5" /> Tamanho</Btn>
+          <Btn size="sm" variant="dark" loading={saving} onClick={salvar}>Salvar coroas</Btn>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function EstoqueView({ loja, me }: ViewProps) {
+  const toast = useToast();
+  const canEdit = me.usuario.permissoes.estoque;
+  const [urnas, setUrnas] = useState<Urna[] | null>(null);
+  const [coroas, setCoroas] = useState<Coroa[]>([]);
+  const [edit, setEdit] = useState<Partial<Urna> | null>(null);
+  const [descOpen, setDescOpen] = useState(false);
+
+  const carregar = useCallback(async () => {
+    try {
+      const r = await api<{ urnas: Urna[]; coroas: Coroa[] }>(`/api/estoque?lojaId=${loja.id}`);
+      setUrnas(r.urnas);
+      setCoroas(r.coroas);
+    } catch (e) {
+      toast((e as Error).message, "erro");
+    }
+  }, [loja.id, toast]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function qtd(u: Urna, delta: number) {
+    const nova = Math.max(0, u.quantidade + delta);
+    setUrnas((l) => l!.map((x) => (x.id === u.id ? { ...x, quantidade: nova } : x)));
+    try {
+      await api("/api/estoque/urnas", { method: "PATCH", body: { id: u.id, quantidade: nova } });
+    } catch (e) {
+      toast((e as Error).message, "erro");
+      carregar();
+    }
+  }
+
+  async function excluir(u: Urna) {
+    if (!confirm(`Excluir a urna "${u.nome}"?`)) return;
+    try {
+      await api(`/api/estoque/urnas?id=${u.id}`, { method: "DELETE" });
+      toast("Urna excluída");
+      carregar();
+    } catch (e) {
+      toast((e as Error).message, "erro");
+    }
+  }
+
+  async function copiarLink() {
+    const url = `${location.origin}/c/${loja.slug}`;
+    toast((await copiar(url)) ? "Link de consulta copiado" : url);
+  }
+
+  const totalCoroas = coroas.reduce((s, c) => s + c.quantidade, 0);
+
+  return (
+    <div className="anim-in grid gap-4">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold">Controle de estoque</h1>
+            <p className="text-sm text-muted">{urnas?.length ?? 0} modelo(s) de urna · {totalCoroas} coroa(s) artificial(is)</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Btn onClick={copiarLink}><Icon name="link" className="h-4 w-4" /> Link para atendentes</Btn>
+            <a href={`/c/${loja.slug}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm hover:bg-soft"><Icon name="eye" className="mr-2 h-4 w-4" />Abrir</a>
+            {canEdit && <Btn variant="soft" onClick={() => setDescOpen(true)}><Icon name="tag" className="h-4 w-4" /> Aplicar desconto</Btn>}
+            {canEdit && <Btn variant="primary" onClick={() => setEdit({ nome: "", valor: 0, descricao: "", fotoUrl: "", quantidade: 1 })}><Icon name="plus" className="h-4 w-4" /> Nova urna</Btn>}
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
+        <div>
+          {!urnas ? (
+            <div className="grid place-items-center py-16 text-muted"><Spinner className="h-6 w-6" /></div>
+          ) : urnas.length === 0 ? (
+            <Card className="py-14 text-center text-sm text-muted">Nenhuma urna cadastrada ainda.</Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+              {urnas.map((u) => (
+                <article key={u.id} className="anim-in overflow-hidden rounded-[28px] border border-line/60 bg-card">
+                  <div className="relative aspect-[4/3] bg-soft">
+                    {u.fotoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={u.fotoUrl} alt={u.nome} className="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <div className="grid h-full place-items-center text-muted"><Icon name="box" className="h-10 w-10" /></div>
+                    )}
+                    {u.descontoPct > 0 && <span className="absolute left-3 top-3 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">−{u.descontoPct}%</span>}
+                    <span className="absolute right-3 top-3"><Badge tone={u.quantidade > 0 ? "ok" : "danger"}>{u.quantidade > 0 ? "Disponível" : "Esgotada"}</Badge></span>
+                  </div>
+                  <div className="p-4">
+                    <h3 className="font-semibold">{u.nome}</h3>
+                    <p className="mt-1 text-lg font-semibold">
+                      {brl(comDesconto(u.valor, u.descontoPct))}
+                      {u.descontoPct > 0 && <span className="ml-2 text-sm font-normal text-muted line-through">{brl(u.valor)}</span>}
+                    </p>
+                    <p className="mt-1 line-clamp-3 min-h-12 whitespace-pre-line text-xs text-muted">{u.descricao || "Sem descrição."}</p>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 rounded-full bg-soft p-1">
+                        {canEdit && <button onClick={() => qtd(u, -1)} className="h-7 w-7 rounded-full bg-card text-sm" aria-label="Diminuir">−</button>}
+                        <span className="min-w-14 text-center text-xs font-medium">{u.quantidade} un.</span>
+                        {canEdit && <button onClick={() => qtd(u, 1)} className="h-7 w-7 rounded-full bg-card text-sm" aria-label="Aumentar">+</button>}
+                      </div>
+                      {canEdit && (
+                        <div className="flex gap-1">
+                          <button onClick={() => setEdit(u)} className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-ink" title="Editar"><Icon name="edit" className="h-4 w-4" /></button>
+                          <button onClick={() => excluir(u)} className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-danger" title="Excluir"><Icon name="trash" className="h-4 w-4" /></button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <Card className="h-fit">
+          <h2 className="font-semibold">Coroas artificiais</h2>
+          <p className="mb-4 text-xs text-muted">Quantidade disponível por tamanho. Também alimenta a página pública.</p>
+          <CoroasEditor lojaId={loja.id} inicial={coroas} onSaved={setCoroas} canEdit={canEdit} />
+          {coroas.some((c) => c.descontoPct > 0) && <p className="mt-3 text-xs text-muted">Desconto ativo: {coroas.find((c) => c.descontoPct > 0)?.descontoPct}% nas coroas.</p>}
+        </Card>
+      </div>
+
+      {edit && <UrnaModal lojaId={loja.id} urna={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); carregar(); }} />}
+      {descOpen && <DescontoModal lojaId={loja.id} urnas={urnas ?? []} onClose={() => setDescOpen(false)} onDone={() => { setDescOpen(false); carregar(); }} />}
+    </div>
+  );
+}
+
+function UrnaModal({ lojaId, urna, onClose, onSaved }: { lojaId: number; urna: Partial<Urna>; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [f, setF] = useState({ nome: urna.nome ?? "", valor: urna.valor ?? 0, descricao: urna.descricao ?? "", fotoUrl: urna.fotoUrl ?? "", quantidade: urna.quantidade ?? 0 });
+  const [saving, setSaving] = useState(false);
+
+  async function salvar() {
+    if (!f.nome.trim()) return toast("Informe o nome/modelo", "erro");
+    setSaving(true);
+    try {
+      if (urna.id) await api("/api/estoque/urnas", { method: "PATCH", body: { id: urna.id, ...f } });
+      else await api("/api/estoque/urnas", { body: { lojaId, ...f } });
+      toast("Urna salva");
+      onSaved();
+    } catch (e) {
+      toast((e as Error).message, "erro");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={urna.id ? "Editar urna" : "Nova urna"} footer={<><Btn onClick={onClose}>Cancelar</Btn><Btn variant="primary" loading={saving} onClick={salvar}>Salvar</Btn></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2"><FotoUpload label="Foto da urna" value={f.fotoUrl} onChange={(u) => setF({ ...f, fotoUrl: u })} /></div>
+        <Field label="Nome / modelo" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
+        <Field label="Valor (R$)"><Input type="number" min={0} step="0.01" value={f.valor} onChange={(e) => setF({ ...f, valor: Number(e.target.value) })} /></Field>
+        <Field label="Quantidade em estoque"><Input type="number" min={0} value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: Number(e.target.value) })} /></Field>
+        <Field label="Descrição detalhada (o que acompanha / compõe a urna)" className="sm:col-span-2">
+          <Textarea rows={5} value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} placeholder={"Ex.:\n- Madeira maciça, acabamento em verniz\n- Alças metálicas\n- Visor de vidro\n- Forro e babado em tecido"} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+function DescontoModal({ lojaId, urnas, onClose, onDone }: { lojaId: number; urnas: Urna[]; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [alvo, setAlvo] = useState<"todos" | "urna">("todos");
+  const [urnaId, setUrnaId] = useState<number>(urnas[0]?.id ?? 0);
+  const [pct, setPct] = useState(10);
+  const [loading, setLoading] = useState(false);
+
+  async function aplicar(valor: number) {
+    setLoading(true);
+    try {
+      await api("/api/estoque/desconto", { body: { lojaId, alvo, urnaId, pct: valor } });
+      toast(valor ? `Desconto de ${valor}% aplicado` : "Desconto removido");
+      onDone();
+    } catch (e) {
+      toast((e as Error).message, "erro");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Aplicar desconto" size="sm"
+      footer={<><Btn onClick={() => aplicar(0)} disabled={loading}>Remover desconto</Btn><Btn variant="primary" loading={loading} onClick={() => aplicar(pct)}>Aplicar {pct}%</Btn></>}>
+      <div className="grid gap-4">
+        <div className="grid gap-2">
+          {([["todos", "Todos os itens (urnas e coroas)"], ["urna", "Apenas uma urna específica"]] as const).map(([k, t]) => (
+            <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 text-sm ${alvo === k ? "border-accent-strong bg-accent/30" : "border-line"}`}>
+              <input type="radio" checked={alvo === k} onChange={() => setAlvo(k)} className="accent-[var(--accent-strong)]" /> {t}
+            </label>
+          ))}
+        </div>
+        {alvo === "urna" && (
+          <Field label="Urna">
+            <Select value={urnaId} onChange={(e) => setUrnaId(Number(e.target.value))}>
+              {urnas.map((u) => <option key={u.id} value={u.id}>{u.nome} — {brl(u.valor)}</option>)}
+            </Select>
+          </Field>
+        )}
+        <Field label="Desconto (%)"><Input type="number" min={0} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))} /></Field>
+        <p className="text-xs text-muted">O desconto aparece no link de atendentes, na página pública e ao escolher a urna no atendimento.</p>
+      </div>
+    </Modal>
+  );
+}

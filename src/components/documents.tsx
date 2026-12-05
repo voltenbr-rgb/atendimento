@@ -1,0 +1,532 @@
+/**
+ * Documentos A4 — cada documento é uma "folha" (.sheet) em papel branco.
+ * Todos usam o mesmo conjunto de dados (cascata) e aceitam ajustes pontuais via overrides.
+ * Estilos de papel ficam em globals.css (.sheet, .doc-*), garantindo fidelidade tela/PDF/impressão.
+ */
+import type { ReactNode } from "react";
+import { DOCS, parseMoney, resolver, totalItens, type AtendimentoDados, type DocKey } from "@/lib/fields";
+import { brl, fmtData, fmtExtenso, fmtHora, fmtTel } from "@/lib/client";
+
+export type Empresa = {
+  nome: string;
+  nomeFantasia: string;
+  razaoSocial: string;
+  cnpj: string;
+  telefone: string;
+  whatsapp: string;
+  endereco: string;
+  cidade: string;
+  logoUrl: string;
+};
+
+type V = Record<string, string>;
+type Props = { doc: DocKey; dados: AtendimentoDados; empresa: Empresa; numero?: number };
+
+/* ---------- Blocos reutilizáveis ---------- */
+function F({ l, v, s }: { l: string; v?: string; s?: 2 | 3 }) {
+  return (
+    <div className={`doc-f ${s ? `s${s}` : ""}`}>
+      <small>{l}</small>
+      <div>{v || "\u00A0"}</div>
+    </div>
+  );
+}
+
+function Head({ e, numero, data }: { e: Empresa; numero?: number; data?: string }) {
+  const nome = e.nomeFantasia || e.nome;
+  return (
+    <div className="doc-head">
+      {e.logoUrl ? <img className="doc-logo" src={e.logoUrl} alt="" /> : <div className="doc-logo-ph">{nome.slice(0, 1).toUpperCase()}</div>}
+      <div className="doc-emp">
+        <b>{nome}</b>
+        {e.razaoSocial && <span>{e.razaoSocial}</span>}
+        <span>
+          {[e.cnpj && `CNPJ ${e.cnpj}`, e.telefone && `Tel. ${fmtTel(e.telefone)}`, e.whatsapp && e.whatsapp !== e.telefone && `WhatsApp ${fmtTel(e.whatsapp)}`].filter(Boolean).join("  •  ")}
+        </span>
+        {(e.endereco || e.cidade) && <span>{[e.endereco, e.cidade].filter(Boolean).join(" — ")}</span>}
+      </div>
+      <div className="doc-num">
+        {numero ? <b>Nº {String(numero).padStart(4, "0")}</b> : <b>&nbsp;</b>}
+        {fmtData(data)}
+      </div>
+    </div>
+  );
+}
+
+function Sec({ children }: { children: ReactNode }) {
+  return <div className="doc-sec">{children}</div>;
+}
+
+function Local({ e, data }: { e: Empresa; data?: string }) {
+  return (
+    <p className="doc-p" style={{ textAlign: "right", marginTop: 14 }}>
+      {[e.cidade, fmtExtenso(data)].filter(Boolean).join(", ")}
+    </p>
+  );
+}
+
+function Assinaturas({ a = "Responsável / Titular", b = "Funerária — Atendente" }: { a?: string; b?: string }) {
+  return (
+    <div className="doc-sign">
+      <div>{a}</div>
+      <div>{b}</div>
+    </div>
+  );
+}
+
+const dh = (d?: string, h?: string) => [fmtData(d), h && `às ${fmtHora(h)}`].filter(Boolean).join(" ");
+
+function Titular({ v }: { v: V }) {
+  return (
+    <>
+      <Sec>Titular / Responsável</Sec>
+      <div className="doc-grid">
+        <F l="Nome" v={v.titular_nome} s={2} />
+        <F l="Parentesco" v={v.titular_parentesco} />
+        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F l="CPF" v={v.titular_cpf} />
+        <F l="RG" v={v.titular_rg} />
+        <F l="Endereço" v={v.titular_endereco} s={2} />
+      </div>
+    </>
+  );
+}
+
+function Falecido({ v, completo = true }: { v: V; completo?: boolean }) {
+  return (
+    <>
+      <Sec>Falecido(a)</Sec>
+      <div className="doc-grid c3">
+        <F l="Nome completo" v={v.falecido_nome} s={3} />
+        <F l="Idade" v={v.falecido_idade} />
+        <F l="Nascimento" v={fmtData(v.falecido_nascimento)} />
+        <F l="Falecimento" v={dh(v.falecido_data_obito, v.falecido_hora_obito)} />
+        <F l="Local do óbito" v={v.falecido_local_obito} s={3} />
+        {completo && (
+          <>
+            <F l="CPF" v={v.falecido_cpf} />
+            <F l="Estado civil" v={v.falecido_estado_civil} />
+            <F l="Naturalidade" v={v.falecido_naturalidade} />
+            <F l="Pai" v={v.falecido_pai} s={2} />
+            <F l="Profissão" v={v.falecido_profissao} />
+            <F l="Mãe" v={v.falecido_mae} s={2} />
+            <F l="Religião" v={v.falecido_religiao} />
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Cerimonia({ v }: { v: V }) {
+  return (
+    <>
+      <Sec>Velório e {v.sepultamento_tipo === "Cremação" ? "cremação" : "sepultamento"}</Sec>
+      <div className="doc-grid">
+        <F l="Local do velório" v={v.capela_local || v.residencia_endereco} s={2} />
+        <F l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F l={v.sepultamento_tipo === "Cremação" ? "Crematório" : "Cemitério"} v={v.sepultamento_local} />
+        <F l="Data e hora" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
+      </div>
+    </>
+  );
+}
+
+function Obs({ v }: { v: V }) {
+  return (
+    <>
+      <Sec>Observações</Sec>
+      <div style={{ minHeight: "18mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>{v.observacoes}</div>
+    </>
+  );
+}
+
+/* ---------- Documentos ---------- */
+function totalFinal(itens: AtendimentoDados["itens"], v: V) {
+  const bruto = totalItens(itens);
+  const desc = parseMoney(v.orcamento_desconto);
+  return { bruto, desc, total: Math.max(0, bruto - desc) };
+}
+
+function DocAtendimento({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empresa; numero?: number }) {
+  const t = totalFinal(d.itens, v);
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Ficha de Atendimento</div>
+      <Titular v={v} />
+      <Falecido v={v} />
+      <Cerimonia v={v} />
+      <Sec>Serviço contratado</Sec>
+      <div className="doc-grid">
+        <F l="Urna" v={v.urna_nome} />
+        <F l="Forma de pagamento" v={v.forma_pagamento} />
+        <F l="Valor total" v={t.bruto ? brl(t.total) : ""} />
+        <F l="Desconto" v={t.desc ? brl(t.desc) : ""} />
+      </div>
+      <Obs v={v} />
+      <Local e={e} data={v.data} />
+      <Assinaturas />
+    </>
+  );
+}
+
+function DocSvo({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Encaminhamento ao SVO</div>
+      <p style={{ textAlign: "center", marginTop: -8, fontSize: "9pt", color: "#555" }}>Serviço de Verificação de Óbito</p>
+      <Falecido v={v} completo={false} />
+      <Sec>Dados da verificação</Sec>
+      <div className="doc-grid">
+        <F l="SVO / unidade de destino" v={v.svo_local} s={2} />
+        <F l="Médico responsável" v={v.svo_medico} />
+        <F l="CRM" v={v.svo_crm} />
+        <F l="Nº da Declaração de Óbito" v={v.svo_declaracao} />
+        <F l="Data do encaminhamento" v={fmtData(v.data)} />
+        <F l="Causa presumida / informada" v={v.svo_causa} s={2} />
+      </div>
+      <p className="doc-p" style={{ marginTop: 14 }}>
+        Encaminhamos o(a) falecido(a) <b>{v.falecido_nome || "________________________"}</b>, falecido(a) em{" "}
+        <b>{dh(v.falecido_data_obito, v.falecido_hora_obito) || "____/____/______"}</b>, no local <b>{v.falecido_local_obito || "________________"}</b>, para
+        verificação do óbito e emissão da respectiva documentação, ficando a funerária responsável pelo transporte e pela guarda do corpo até a liberação.
+      </p>
+      <Titular v={v} />
+      <Local e={e} data={v.data} />
+      <Assinaturas a="Responsável legal" b="Funerária — Responsável pelo transporte" />
+    </>
+  );
+}
+
+function DocThanato({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Autorização de Tanatopraxia</div>
+      <Falecido v={v} completo={false} />
+      <Sec>Procedimento</Sec>
+      <div className="doc-grid">
+        <F l="Procedimento" v={v.thanato_procedimento} />
+        <F l="Responsável técnico" v={v.thanato_responsavel} />
+        <F l="Data" v={fmtData(v.thanato_data || v.data)} />
+        <F l="Hora" v={fmtHora(v.thanato_hora)} />
+      </div>
+      <Sec>Observações técnicas</Sec>
+      <div style={{ minHeight: "22mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>{v.thanato_obs}</div>
+      <p className="doc-p" style={{ marginTop: 14 }}>
+        Eu, <b>{v.titular_nome || "________________________"}</b>, {v.titular_parentesco ? `(${v.titular_parentesco}) ` : ""}portador(a) do CPF{" "}
+        <b>{v.titular_cpf || "______________"}</b>, na qualidade de responsável legal, <b>AUTORIZO</b> a realização do procedimento de tanatopraxia
+        acima descrito em <b>{v.falecido_nome || "________________________"}</b>, estando ciente de seus objetivos de conservação, higienização e apresentação do corpo.
+      </p>
+      <Local e={e} data={v.data} />
+      <Assinaturas b="Responsável técnico" />
+    </>
+  );
+}
+
+function DocCapela({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Reserva de Capela</div>
+      <Falecido v={v} completo={false} />
+      <Sec>Dados da capela</Sec>
+      <div className="doc-grid">
+        <F l="Capela / local" v={v.capela_local} s={2} />
+        <F l="Início do velório" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F l="Término do velório" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F l="Urna" v={v.urna_nome} />
+        <F l="Destinação" v={`${v.sepultamento_tipo ?? ""} ${v.sepultamento_local ? `— ${v.sepultamento_local}` : ""}`.trim()} />
+      </div>
+      <Titular v={v} />
+      <Obs v={v} />
+      <p className="doc-p" style={{ marginTop: 12 }}>
+        O(A) responsável declara estar ciente das normas de utilização da capela, comprometendo-se a respeitar os horários acordados e a zelar pelas instalações.
+      </p>
+      <Local e={e} data={v.data} />
+      <Assinaturas />
+    </>
+  );
+}
+
+function DocResidencia({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Velório em Residência</div>
+      <Falecido v={v} completo={false} />
+      <Sec>Local e horário</Sec>
+      <div className="doc-grid">
+        <F l="Endereço do velório" v={v.residencia_endereco || v.titular_endereco} s={2} />
+        <F l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F l="Sepultamento / cremação" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
+        <F l="Local" v={v.sepultamento_local} />
+      </div>
+      <Titular v={v} />
+      <Sec>Orientações à família</Sec>
+      <ul style={{ margin: "4px 0 0 18px", fontSize: "10pt", lineHeight: 1.6 }}>
+        <li>Manter o ambiente ventilado e a temperatura amena durante todo o velório.</li>
+        <li>Reservar espaço adequado para a urna, ornamentação e circulação de pessoas.</li>
+        <li>Em caso de dúvidas ou imprevistos, contatar imediatamente a funerária.</li>
+        <li>A funerária fará a montagem e a retirada de todos os itens contratados.</li>
+      </ul>
+      <Obs v={v} />
+      <Local e={e} data={v.data} />
+      <Assinaturas />
+    </>
+  );
+}
+
+function DocOrcamento({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empresa; numero?: number }) {
+  const t = totalFinal(d.itens, v);
+  const vazias = Math.max(0, 6 - d.itens.length);
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Orçamento de Serviços</div>
+      <div className="doc-grid">
+        <F l="Cliente" v={v.titular_nome} s={2} />
+        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F l="Falecido(a)" v={v.falecido_nome} />
+      </div>
+      <table className="doc-table" style={{ marginTop: 14 }}>
+        <thead>
+          <tr>
+            <th>Descrição</th>
+            <th className="r" style={{ width: "14mm" }}>Qtd</th>
+            <th className="r" style={{ width: "28mm" }}>Unitário</th>
+            <th className="r" style={{ width: "30mm" }}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.itens.map((i, idx) => (
+            <tr key={idx}>
+              <td>{i.descricao}</td>
+              <td className="r">{i.qtd}</td>
+              <td className="r">{brl(i.valor)}</td>
+              <td className="r">{brl(i.qtd * i.valor)}</td>
+            </tr>
+          ))}
+          {Array.from({ length: vazias }).map((_, i) => (
+            <tr key={`v${i}`}>
+              <td>&nbsp;</td><td /><td /><td />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ marginTop: 10, textAlign: "right", font: "10pt Arial" }}>
+        {t.desc > 0 && (
+          <>
+            <div>Subtotal: {brl(t.bruto)}</div>
+            <div>Desconto: − {brl(t.desc)}</div>
+          </>
+        )}
+      </div>
+      <div className="doc-total">
+        <span>TOTAL</span>
+        <span>{brl(t.total)}</span>
+      </div>
+      <div className="doc-grid" style={{ marginTop: 14 }}>
+        <F l="Forma de pagamento" v={v.forma_pagamento} />
+        <F l="Validade do orçamento" v={v.orcamento_validade} />
+      </div>
+      <Obs v={v} />
+      <Local e={e} data={v.data} />
+      <Assinaturas a="De acordo — Cliente" />
+    </>
+  );
+}
+
+function DocOrdem({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empresa; numero?: number }) {
+  return (
+    <>
+      <Head e={e} numero={numero} data={v.data} />
+      <div className="doc-title">Ordem de Serviço{numero ? ` Nº ${String(numero).padStart(4, "0")}` : ""}</div>
+      <div className="doc-grid">
+        <F l="Contratante" v={v.titular_nome} s={2} />
+        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F l="Falecido(a)" v={v.falecido_nome} />
+      </div>
+      <Falecido v={v} completo={false} />
+      <Cerimonia v={v} />
+      <Sec>Serviços e itens a executar</Sec>
+      <table className="doc-table">
+        <thead>
+          <tr><th>Descrição</th><th className="r" style={{ width: "16mm" }}>Qtd</th></tr>
+        </thead>
+        <tbody>
+          {(d.itens.length ? d.itens : [{ descricao: v.urna_nome || "", qtd: v.urna_nome ? 1 : 0, valor: 0 }]).map((i, idx) => (
+            <tr key={idx}><td>{i.descricao || "\u00A0"}</td><td className="r">{i.qtd || ""}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <Sec>Checklist da equipe</Sec>
+      <div className="doc-check">
+        {["Remoção", "Higienização / preparo", "Urna instalada", "Ornamentação", "Coroas / flores", "Documentação", "Transporte / cortejo", "Sepultamento / cremação"].map((c) => (
+          <span key={c}>{c}</span>
+        ))}
+      </div>
+      <Obs v={v} />
+      <Assinaturas a="Responsável pela execução" b="Cliente / Responsável" />
+    </>
+  );
+}
+
+function DocPlaca({ v, e }: { v: V; e: Empresa }) {
+  const nome = e.nomeFantasia || e.nome;
+  return (
+    <div className="placa">
+      <div style={{ font: "700 12pt Arial", letterSpacing: "0.3em", color: "#1b3a5c" }}>✝ COM PROFUNDO PESAR ✝</div>
+      <div>
+        <div style={{ fontSize: "44pt", fontWeight: 700, lineHeight: 1.05, color: "#111", overflowWrap: "anywhere" }}>{v.falecido_nome || "Nome do(a) falecido(a)"}</div>
+        <div style={{ fontSize: "15pt", marginTop: 8, color: "#333" }}>
+          {v.falecido_nascimento && <>✶ {fmtData(v.falecido_nascimento)}</>}
+          {v.falecido_nascimento && v.falecido_data_obito && <span style={{ margin: "0 14px" }}>—</span>}
+          {v.falecido_data_obito && <>✝ {fmtData(v.falecido_data_obito)}</>}
+        </div>
+        {v.placa_frase && <div style={{ fontStyle: "italic", fontSize: "14pt", marginTop: 10, color: "#444" }}>“{v.placa_frase}”</div>}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, width: "100%", font: "12pt Arial" }}>
+        <div style={{ background: "#e5f0fb", borderRadius: 8, padding: "10px 14px" }}>
+          <div style={{ fontSize: "9pt", letterSpacing: "0.15em", color: "#1b3a5c", fontWeight: 700 }}>VELÓRIO</div>
+          <div style={{ fontWeight: 700, marginTop: 2 }}>{v.capela_local || v.residencia_endereco || "A informar"}</div>
+          <div>{dh(v.capela_inicio_data, v.capela_inicio_hora)}</div>
+        </div>
+        <div style={{ background: "#e5f0fb", borderRadius: 8, padding: "10px 14px" }}>
+          <div style={{ fontSize: "9pt", letterSpacing: "0.15em", color: "#1b3a5c", fontWeight: 700 }}>{(v.sepultamento_tipo || "Sepultamento").toUpperCase()}</div>
+          <div style={{ fontWeight: 700, marginTop: 2 }}>{v.sepultamento_local || "A informar"}</div>
+          <div>{dh(v.sepultamento_data, v.sepultamento_hora)}</div>
+        </div>
+      </div>
+      <div style={{ font: "9pt Arial", color: "#666" }}>{nome}</div>
+    </div>
+  );
+}
+
+/** Nota de falecimento — 3 variações de layout/texto (campo nota_variante: "1" | "2" | "3"). */
+function DocNota({ v, e }: { v: V; e: Empresa }) {
+  const variante = v.nota_variante || "1";
+  const nome = v.falecido_nome || "Nome do(a) falecido(a)";
+  const idade = v.falecido_idade ? `, aos ${v.falecido_idade} anos` : "";
+  const velorio = v.capela_local || v.residencia_endereco;
+  const familia = v.nota_familia || "A família enlutada";
+  const sep = (v.sepultamento_tipo || "sepultamento").toLowerCase();
+  const textoVelorio = velorio
+    ? `O velório será realizado em ${velorio}${v.capela_inicio_data ? `, a partir de ${dh(v.capela_inicio_data, v.capela_inicio_hora)}` : ""}.`
+    : "";
+  const textoSep = v.sepultamento_local || v.sepultamento_data
+    ? `O ${sep} será realizado ${v.sepultamento_local ? `em ${v.sepultamento_local}` : ""}${v.sepultamento_data ? `, em ${dh(v.sepultamento_data, v.sepultamento_hora)}` : ""}.`
+    : "";
+  const extra = v.nota_extra;
+
+  if (variante === "2") {
+    return (
+      <div style={{ minHeight: "255mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontFamily: "Arial, sans-serif" }}>
+        <div style={{ fontSize: "9pt", letterSpacing: "0.4em", color: "#4f9fe0", marginTop: 20 }}>NOTA DE FALECIMENTO</div>
+        <div style={{ width: 60, height: 2, background: "#1b3a5c", margin: "14px 0 30px" }} />
+        <div style={{ fontSize: "30pt", fontWeight: 300, lineHeight: 1.15, color: "#111", fontFamily: "Georgia, serif" }}>{nome}</div>
+        <div style={{ marginTop: 14, fontSize: "11pt", color: "#555" }}>
+          {v.falecido_nascimento && fmtData(v.falecido_nascimento)}
+          {v.falecido_nascimento && v.falecido_data_obito && "  ·  "}
+          {v.falecido_data_obito && fmtData(v.falecido_data_obito)}
+        </div>
+        <p style={{ marginTop: 34, maxWidth: "135mm", fontSize: "11pt", lineHeight: 1.7 }}>
+          {familia} comunica o falecimento de seu ente querido{idade}, e agradece as manifestações de carinho e solidariedade neste momento de dor.
+        </p>
+        <div style={{ marginTop: 28, width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+          <div style={{ background: "#eef5fc", borderRadius: 10, padding: "14px 12px" }}>
+            <div style={{ fontSize: "8.5pt", letterSpacing: "0.2em", color: "#1b3a5c", fontWeight: 700 }}>VELÓRIO</div>
+            <div style={{ marginTop: 6, fontWeight: 700 }}>{velorio || "A informar"}</div>
+            <div style={{ fontSize: "10pt" }}>{dh(v.capela_inicio_data, v.capela_inicio_hora)}</div>
+          </div>
+          <div style={{ background: "#eef5fc", borderRadius: 10, padding: "14px 12px" }}>
+            <div style={{ fontSize: "8.5pt", letterSpacing: "0.2em", color: "#1b3a5c", fontWeight: 700 }}>{sep.toUpperCase()}</div>
+            <div style={{ marginTop: 6, fontWeight: 700 }}>{v.sepultamento_local || "A informar"}</div>
+            <div style={{ fontSize: "10pt" }}>{dh(v.sepultamento_data, v.sepultamento_hora)}</div>
+          </div>
+        </div>
+        {extra && <p style={{ marginTop: 22, fontSize: "10.5pt", maxWidth: "135mm", whiteSpace: "pre-wrap" }}>{extra}</p>}
+        <div style={{ marginTop: "auto", fontSize: "8.5pt", color: "#888" }}>{e.nomeFantasia || e.nome}</div>
+      </div>
+    );
+  }
+
+  if (variante === "3") {
+    return (
+      <div style={{ minHeight: "255mm", border: "1.5px solid #4f9fe0", borderRadius: 14, padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+        <div style={{ fontSize: "34pt", color: "#4f9fe0", lineHeight: 1 }}>✦</div>
+        <div style={{ fontStyle: "italic", fontSize: "13pt", color: "#555", marginTop: 10 }}>“Saudade é o amor que fica.”</div>
+        <div style={{ margin: "18px 0 8px", fontFamily: "Arial", fontSize: "9pt", letterSpacing: "0.3em", color: "#1b3a5c", fontWeight: 700 }}>EM HOMENAGEM A</div>
+        <div style={{ fontSize: "28pt", fontWeight: 700, color: "#1b3a5c", lineHeight: 1.15 }}>{nome}</div>
+        <div style={{ marginTop: 10, fontSize: "12pt" }}>
+          {v.falecido_nascimento && <>✶ {fmtExtenso(v.falecido_nascimento)}</>}
+          {v.falecido_data_obito && <div>✝ {fmtExtenso(v.falecido_data_obito)}</div>}
+        </div>
+        <p style={{ marginTop: 26, fontSize: "11.5pt", lineHeight: 1.75, maxWidth: "140mm" }}>
+          Com o coração tomado de saudade, {familia.toLowerCase().startsWith("a família") ? "a família" : familia} participa o falecimento de <b>{nome}</b>
+          {idade}. Convida parentes e amigos para a despedida e agradece, desde já, o conforto das orações e da presença de todos.
+        </p>
+        <div style={{ marginTop: 24, background: "#e5f0fb", borderRadius: 12, padding: "14px 18px", width: "100%", fontFamily: "Arial", fontSize: "10.5pt", lineHeight: 1.6 }}>
+          {textoVelorio && <div>{textoVelorio}</div>}
+          {textoSep && <div style={{ marginTop: 6 }}>{textoSep}</div>}
+          {!textoVelorio && !textoSep && <div>Informações sobre o velório e o {sep} serão divulgadas pela família.</div>}
+        </div>
+        {extra && <p style={{ marginTop: 18, fontSize: "10.5pt", maxWidth: "140mm", whiteSpace: "pre-wrap" }}>{extra}</p>}
+        <div style={{ marginTop: "auto", paddingTop: 20, fontFamily: "Arial", fontSize: "9pt", color: "#666" }}>{e.nomeFantasia || e.nome}</div>
+      </div>
+    );
+  }
+
+  // Variante 1 — Tradicional
+  return (
+    <div style={{ minHeight: "255mm", border: "3px double #1b3a5c", padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+      <div style={{ fontSize: "30pt", color: "#1b3a5c", lineHeight: 1 }}>✝</div>
+      <div style={{ fontFamily: "Arial", fontWeight: 700, letterSpacing: "0.25em", fontSize: "15pt", color: "#1b3a5c", marginTop: 12 }}>NOTA DE FALECIMENTO</div>
+      <div style={{ width: "40%", borderTop: "1px solid #1b3a5c", margin: "16px 0 26px" }} />
+      <p style={{ fontSize: "12.5pt", lineHeight: 1.85, maxWidth: "150mm", textAlign: "justify" }}>
+        {familia} comunica, com profundo pesar, o falecimento de seu(sua) querido(a) <b style={{ fontSize: "14pt" }}>{nome}</b>
+        {idade}
+        {v.falecido_data_obito ? `, ocorrido em ${fmtExtenso(v.falecido_data_obito)}` : ""}
+        {v.falecido_hora_obito ? `, às ${fmtHora(v.falecido_hora_obito)}` : ""}.
+      </p>
+      {(textoVelorio || textoSep) && (
+        <p style={{ fontSize: "12pt", lineHeight: 1.85, maxWidth: "150mm", textAlign: "justify", marginTop: 12 }}>
+          {textoVelorio} {textoSep}
+        </p>
+      )}
+      {extra && <p style={{ fontSize: "11.5pt", maxWidth: "150mm", marginTop: 12, whiteSpace: "pre-wrap" }}>{extra}</p>}
+      <p style={{ marginTop: 22, fontStyle: "italic", fontSize: "12pt" }}>Que descanse em paz.</p>
+      <div style={{ marginTop: "auto", paddingTop: 24, fontFamily: "Arial", fontSize: "9pt", color: "#444" }}>
+        <b style={{ color: "#1b3a5c" }}>{e.nomeFantasia || e.nome}</b>
+        {e.telefone && <> — {fmtTel(e.telefone)}</>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Folha ---------- */
+export function DocumentSheet({ doc, dados, empresa, numero }: Props) {
+  const v = resolver(dados, doc);
+  const def = DOCS.find((x) => x.key === doc)!;
+  const body = (() => {
+    switch (doc) {
+      case "atendimento": return <DocAtendimento v={v} d={dados} e={empresa} numero={numero} />;
+      case "svo": return <DocSvo v={v} e={empresa} numero={numero} />;
+      case "thanato": return <DocThanato v={v} e={empresa} numero={numero} />;
+      case "capela": return <DocCapela v={v} e={empresa} numero={numero} />;
+      case "residencia": return <DocResidencia v={v} e={empresa} numero={numero} />;
+      case "orcamento": return <DocOrcamento v={v} d={dados} e={empresa} numero={numero} />;
+      case "ordem": return <DocOrdem v={v} d={dados} e={empresa} numero={numero} />;
+      case "placa": return <DocPlaca v={v} e={empresa} />;
+      case "nota": return <DocNota v={v} e={empresa} />;
+    }
+  })();
+  return (
+    <div className={`sheet ${def.landscape ? "landscape" : ""}`} data-doc={doc}>
+      {body}
+    </div>
+  );
+}
