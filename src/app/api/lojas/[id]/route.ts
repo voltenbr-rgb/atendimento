@@ -32,7 +32,7 @@ export const DELETE = handle(async (req: Request, { params }: P) => {
   requireSupervisor(ctx);
   const loja = await requireLoja(ctx, Number(id));
   const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(*)` })
     .from(lojas)
     .where(eq(lojas.funerariaId, ctx.funeraria.id));
   if (n <= 1) throw new HttpError(400, "A empresa precisa ter ao menos uma unidade.");

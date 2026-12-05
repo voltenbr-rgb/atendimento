@@ -10,15 +10,15 @@ export const GET = handle(async (req: Request) => {
   requireMaster(req);
   const rows = await db.select().from(funerarias).orderBy(sql`${funerarias.createdAt} desc`);
   const qtdLojas = await db
-    .select({ id: lojas.funerariaId, n: sql<number>`count(*)::int` })
+    .select({ id: lojas.funerariaId, n: sql<number>`count(*)` })
     .from(lojas)
     .groupBy(lojas.funerariaId);
   const qtdUsers = await db
-    .select({ id: usuarios.funerariaId, n: sql<number>`count(*)::int` })
+    .select({ id: usuarios.funerariaId, n: sql<number>`count(*)` })
     .from(usuarios)
     .groupBy(usuarios.funerariaId);
   const qtdAtend = await db
-    .select({ id: lojas.funerariaId, n: sql<number>`count(${atendimento.id})::int` })
+    .select({ id: lojas.funerariaId, n: sql<number>`count(${atendimento.id})` })
     .from(atendimento)
     .innerJoin(lojas, eq(lojas.id, atendimento.lojaId))
     .groupBy(lojas.funerariaId);

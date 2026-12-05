@@ -10,7 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { funerarias, lojas, masterConfig, usuarios } from "@/db/schema";
 
-const SECRET = process.env.SESSION_SECRET || "vitagestao-segredo-local-troque-em-producao";
+const SECRET = process.env.SESSION_SECRET || "arca-segredo-local-troque-em-producao";
 export const SENHA_MASTER_PADRAO = "1989";
 
 /* ---------- Erros e wrapper de rotas ---------- */

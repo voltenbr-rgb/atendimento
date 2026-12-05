@@ -1,0 +1,2 @@
+# Copie para .dev.vars no desenvolvimento local. Em produção use: npx wrangler secret put SESSION_SECRET
+SESSION_SECRET=troque-por-um-segredo-longo-e-aleatorio
