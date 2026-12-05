@@ -124,6 +124,7 @@ export const GRUPOS: GroupDef[] = [
       { key: "placa_frase", label: "Frase da placa", span: 2 },
       { key: "nota_familia", label: "Família enlutada (assinatura da nota)", span: 2 },
       { key: "nota_extra", label: "Informação extra da nota (ex.: missa de 7º dia)", type: "textarea", span: 2 },
+      { key: "nota_frase_final", label: "Frase final da nota (padrão: “Que descanse em paz.”)", span: 2 },
     ],
   },
 ];
@@ -150,6 +151,10 @@ export type DocDef = {
   landscape?: boolean;
   /** Campos que podem receber ajuste pontual dentro do modal do documento */
   fields: string[];
+  /** Grupos de dados mostrados ao preencher este documento */
+  grupos: string[];
+  /** Campos mínimos para o documento ser considerado "preenchido" */
+  essenciais: string[];
 };
 
 export const DOCS: DocDef[] = [
@@ -158,42 +163,56 @@ export const DOCS: DocDef[] = [
     titulo: "Atendimento",
     descricao: "Ficha completa de atendimento",
     fields: ["data", "titular_nome", "titular_telefone", "falecido_nome", "forma_pagamento", "observacoes"],
+    grupos: ["titular", "falecido", "cerimonia", "comercial"],
+    essenciais: ["titular_nome", "titular_telefone", "falecido_nome", "falecido_data_obito"],
   },
   {
     key: "svo",
     titulo: "SVO",
     descricao: "Serviço de Verificação de Óbito",
     fields: ["data", "svo_local", "svo_medico", "svo_crm", "svo_declaracao", "svo_causa", "falecido_local_obito"],
+    grupos: ["falecido", "svo", "titular"],
+    essenciais: ["falecido_nome", "svo_local", "svo_medico", "svo_declaracao"],
   },
   {
     key: "thanato",
     titulo: "Thanato",
     descricao: "Autorização de tanatopraxia",
     fields: ["data", "thanato_procedimento", "thanato_responsavel", "thanato_data", "thanato_hora", "thanato_obs"],
+    grupos: ["falecido", "thanato", "titular"],
+    essenciais: ["falecido_nome", "thanato_procedimento", "thanato_responsavel", "titular_nome"],
   },
   {
     key: "capela",
     titulo: "Capela",
     descricao: "Reserva e uso de capela",
     fields: ["data", "capela_local", "capela_inicio_data", "capela_inicio_hora", "capela_fim_data", "capela_fim_hora", "observacoes"],
+    grupos: ["falecido", "cerimonia", "titular"],
+    essenciais: ["falecido_nome", "capela_local", "capela_inicio_data", "capela_inicio_hora"],
   },
   {
     key: "residencia",
     titulo: "Residência",
     descricao: "Velório em residência",
     fields: ["data", "residencia_endereco", "capela_inicio_data", "capela_inicio_hora", "capela_fim_data", "capela_fim_hora", "observacoes"],
+    grupos: ["falecido", "cerimonia", "titular"],
+    essenciais: ["falecido_nome", "residencia_endereco", "capela_inicio_data", "capela_inicio_hora"],
   },
   {
     key: "orcamento",
     titulo: "Orçamento",
     descricao: "Proposta de serviços e valores",
     fields: ["data", "orcamento_validade", "orcamento_desconto", "forma_pagamento", "observacoes"],
+    grupos: ["titular", "comercial"],
+    essenciais: ["titular_nome", "forma_pagamento", "@itens"],
   },
   {
     key: "ordem",
     titulo: "Ordem de Serviço",
     descricao: "Execução e checklist do serviço",
     fields: ["data", "sepultamento_tipo", "sepultamento_local", "sepultamento_data", "sepultamento_hora", "urna_nome", "observacoes"],
+    grupos: ["falecido", "cerimonia", "comercial"],
+    essenciais: ["falecido_nome", "sepultamento_local", "sepultamento_data", "@itens"],
   },
   {
     key: "placa",
@@ -201,12 +220,16 @@ export const DOCS: DocDef[] = [
     descricao: "Placa de formação — modo paisagem",
     landscape: true,
     fields: ["falecido_nome", "falecido_nascimento", "falecido_data_obito", "capela_local", "capela_inicio_data", "capela_inicio_hora", "sepultamento_local", "sepultamento_data", "sepultamento_hora", "placa_frase"],
+    grupos: ["falecido", "cerimonia", "comunicacao"],
+    essenciais: ["falecido_nome", "capela_local", "sepultamento_local", "sepultamento_data"],
   },
   {
     key: "nota",
     titulo: "Nota de Falecimento",
-    descricao: "3 variações de layout e texto",
+    descricao: "Layouts, fundos e foto do(a) falecido(a)",
     fields: ["falecido_nome", "nota_familia", "capela_local", "capela_inicio_data", "capela_inicio_hora", "sepultamento_local", "sepultamento_data", "sepultamento_hora", "nota_extra"],
+    grupos: ["falecido", "cerimonia", "comunicacao"],
+    essenciais: ["falecido_nome", "nota_familia", "capela_local", "sepultamento_local"],
   },
 ];
 
@@ -234,6 +257,16 @@ export function resolver(d: AtendimentoDados, doc: DocKey): Record<string, strin
   const out: Record<string, string> = { ...d.campos };
   for (const [k, v] of Object.entries(ov)) if (v !== undefined && v !== "") out[k] = v;
   return out;
+}
+
+export type StatusDoc = { feitos: number; total: number; estado: "pendente" | "parcial" | "pronto" };
+
+/** Quanto do documento já foi preenchido (usa os dados-base + ajustes do próprio documento). */
+export function statusDoc(d: AtendimentoDados, doc: DocDef): StatusDoc {
+  const v = resolver(d, doc.key);
+  const feitos = doc.essenciais.filter((k) => (k === "@itens" ? d.itens.some((i) => i.descricao.trim()) : !!v[k]?.trim())).length;
+  const total = doc.essenciais.length;
+  return { feitos, total, estado: feitos === 0 ? "pendente" : feitos >= total ? "pronto" : "parcial" };
 }
 
 export function totalItens(itens: ItemOrcamento[]): number {

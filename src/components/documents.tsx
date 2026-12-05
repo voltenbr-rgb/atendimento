@@ -20,6 +20,128 @@ export type Empresa = {
 };
 
 type V = Record<string, string>;
+
+/* ---------- Personalização da nota / placa ---------- */
+export const NOTA_FUNDOS = [
+  { k: "branco", nome: "Branco", css: "#ffffff" },
+  { k: "sereno", nome: "Azul sereno", css: "linear-gradient(180deg, #e3eefa 0%, #ffffff 58%)" },
+  { k: "ceu", nome: "Céu", css: "linear-gradient(180deg, #cfe3f6 0%, #eef5fc 45%, #ffffff 100%)" },
+  { k: "areia", nome: "Areia", css: "linear-gradient(165deg, #f3eadb 0%, #fffdf8 70%)" },
+  { k: "lavanda", nome: "Lavanda", css: "linear-gradient(180deg, #e9e4f5 0%, #fbfaff 65%)" },
+  { k: "verde", nome: "Verde suave", css: "linear-gradient(180deg, #e2efe6 0%, #fbfdfb 65%)" },
+  { k: "rosa", nome: "Rosa claro", css: "linear-gradient(180deg, #f7e6ea 0%, #fffafb 65%)" },
+] as const;
+
+export const NOTA_ENFEITES = [
+  { k: "nenhum", nome: "Sem enfeite" },
+  { k: "ramos", nome: "Ramos" },
+  { k: "flores", nome: "Flores" },
+  { k: "linhas", nome: "Linhas finas" },
+] as const;
+
+/** "auto" mantém o símbolo padrão de cada layout. */
+export const SIMBOLOS = [
+  { k: "auto", nome: "Padrão", g: "" },
+  { k: "cruz", nome: "Cruz", g: "✝" },
+  { k: "estrela", nome: "Estrela", g: "✶" },
+  { k: "flor", nome: "Flor", g: "❀" },
+  { k: "coracao", nome: "Coração", g: "♡" },
+  { k: "nenhum", nome: "Nenhum", g: "" },
+] as const;
+
+function simbolo(v: V, padrao: string): string {
+  const s = v.nota_simbolo || "auto";
+  if (s === "auto") return padrao;
+  return SIMBOLOS.find((x) => x.k === s)?.g ?? "";
+}
+
+export function fundoNota(v: Record<string, string>): string {
+  return NOTA_FUNDOS.find((f) => f.k === v.nota_fundo)?.css ?? "#ffffff";
+}
+
+/** Ramo de folhas desenhado em SVG (sem referência religiosa). */
+function Ramo({ cor = "#7fa3c7" }: { cor?: string }) {
+  const folhas = [0, 1, 2, 3, 4, 5];
+  return (
+    <svg width="150" height="150" viewBox="0 0 150 150" fill="none">
+      <path d="M8 142 C 40 110, 70 70, 140 10" stroke={cor} strokeWidth="2" strokeLinecap="round" />
+      {folhas.map((i) => {
+        const t = 0.12 + i * 0.15;
+        const x = 8 + 132 * t;
+        const y = 142 - 132 * t + Math.sin(t * 3) * 6;
+        return (
+          <g key={i}>
+            <ellipse cx={x - 9} cy={y - 7} rx="11" ry="4.5" transform={`rotate(-60 ${x - 9} ${y - 7})`} fill={cor} opacity="0.55" />
+            <ellipse cx={x + 8} cy={y + 6} rx="11" ry="4.5" transform={`rotate(-15 ${x + 8} ${y + 6})`} fill={cor} opacity="0.4" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Flores({ cor = "#c9a6b8" }: { cor?: string }) {
+  const flor = (cx: number, cy: number, r: number, k: number) => (
+    <g key={k}>
+      {[0, 72, 144, 216, 288].map((a) => (
+        <ellipse key={a} cx={cx} cy={cy - r} rx={r * 0.55} ry={r} transform={`rotate(${a} ${cx} ${cy})`} fill={cor} opacity="0.5" />
+      ))}
+      <circle cx={cx} cy={cy} r={r * 0.4} fill="#e8c98f" opacity="0.9" />
+    </g>
+  );
+  return (
+    <svg width="150" height="150" viewBox="0 0 150 150" fill="none">
+      <path d="M10 140 C 50 120, 80 80, 120 30" stroke="#9db59a" strokeWidth="1.6" strokeLinecap="round" opacity="0.8" />
+      {flor(42, 112, 12, 1)}
+      {flor(80, 72, 10, 2)}
+      {flor(116, 36, 13, 3)}
+    </svg>
+  );
+}
+
+/** Enfeites nos cantos da nota. */
+function Enfeite({ tipo }: { tipo?: string }) {
+  if (!tipo || tipo === "nenhum") return null;
+  if (tipo === "linhas") {
+    const st = { position: "absolute" as const, border: "1px solid #9fb8d3", borderRadius: 10, inset: "6mm", pointerEvents: "none" as const };
+    return (
+      <>
+        <div style={st} />
+        <div style={{ ...st, inset: "8mm", borderColor: "#c9d8e8" }} />
+      </>
+    );
+  }
+  const Arte = tipo === "flores" ? Flores : Ramo;
+  return (
+    <>
+      <div style={{ position: "absolute", left: "2mm", bottom: "2mm", opacity: 0.9, pointerEvents: "none" }}><Arte /></div>
+      <div style={{ position: "absolute", right: "2mm", top: "2mm", opacity: 0.9, transform: "rotate(180deg)", pointerEvents: "none" }}><Arte /></div>
+    </>
+  );
+}
+
+/** Foto do(a) falecido(a) já recortada no envio. */
+function FotoFalecido({ v, size = "42mm" }: { v: V; size?: string }) {
+  if (!v.falecido_foto) return null;
+  const redonda = (v.nota_foto_forma || "circulo") === "circulo";
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={v.falecido_foto}
+      alt=""
+      style={{
+        width: size,
+        height: size,
+        objectFit: "cover",
+        borderRadius: redonda ? "50%" : 14,
+        border: "3px solid #ffffff",
+        boxShadow: "0 0 0 1.5px #9fb8d3",
+        margin: "12px auto 4px",
+        display: "block",
+      }}
+    />
+  );
+}
 type Props = { doc: DocKey; dados: AtendimentoDados; empresa: Empresa; numero?: number };
 
 /* ---------- Blocos reutilizáveis ---------- */
@@ -377,15 +499,16 @@ function DocOrdem({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empresa; 
 
 function DocPlaca({ v, e }: { v: V; e: Empresa }) {
   const nome = e.nomeFantasia || e.nome;
+  const g = simbolo(v, "✝");
   return (
     <div className="placa">
-      <div style={{ font: "700 12pt Arial", letterSpacing: "0.3em", color: "#1b3a5c" }}>✝ COM PROFUNDO PESAR ✝</div>
+      <div style={{ font: "700 12pt Arial", letterSpacing: "0.3em", color: "#1b3a5c" }}>{g ? `${g} COM PROFUNDO PESAR ${g}` : "COM PROFUNDO PESAR"}</div>
       <div>
         <div style={{ fontSize: "44pt", fontWeight: 700, lineHeight: 1.05, color: "#111", overflowWrap: "anywhere" }}>{v.falecido_nome || "Nome do(a) falecido(a)"}</div>
         <div style={{ fontSize: "15pt", marginTop: 8, color: "#333" }}>
-          {v.falecido_nascimento && <>✶ {fmtData(v.falecido_nascimento)}</>}
+          {v.falecido_nascimento && <>{g === "✝" ? "✶" : "Nasc."} {fmtData(v.falecido_nascimento)}</>}
           {v.falecido_nascimento && v.falecido_data_obito && <span style={{ margin: "0 14px" }}>—</span>}
-          {v.falecido_data_obito && <>✝ {fmtData(v.falecido_data_obito)}</>}
+          {v.falecido_data_obito && <>{g === "✝" ? "✝" : "Falec."} {fmtData(v.falecido_data_obito)}</>}
         </div>
         {v.placa_frase && <div style={{ fontStyle: "italic", fontSize: "14pt", marginTop: 10, color: "#444" }}>“{v.placa_frase}”</div>}
       </div>
@@ -421,12 +544,17 @@ function DocNota({ v, e }: { v: V; e: Empresa }) {
     ? `O ${sep} será realizado ${v.sepultamento_local ? `em ${v.sepultamento_local}` : ""}${v.sepultamento_data ? `, em ${dh(v.sepultamento_data, v.sepultamento_hora)}` : ""}.`
     : "";
   const extra = v.nota_extra;
+  const enfeite = <Enfeite tipo={v.nota_enfeite} />;
 
   if (variante === "2") {
+    const g2 = simbolo(v, "");
     return (
-      <div style={{ minHeight: "255mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontFamily: "Arial, sans-serif" }}>
+      <div style={{ position: "relative", minHeight: "255mm", padding: "0 8mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", fontFamily: "Arial, sans-serif" }}>
+        {enfeite}
+        {g2 && <div style={{ fontSize: "22pt", color: "#4f9fe0", marginTop: 16, lineHeight: 1 }}>{g2}</div>}
         <div style={{ fontSize: "9pt", letterSpacing: "0.4em", color: "#4f9fe0", marginTop: 20 }}>NOTA DE FALECIMENTO</div>
-        <div style={{ width: 60, height: 2, background: "#1b3a5c", margin: "14px 0 30px" }} />
+        <div style={{ width: 60, height: 2, background: "#1b3a5c", margin: "14px 0 22px" }} />
+        <FotoFalecido v={v} size="46mm" />
         <div style={{ fontSize: "30pt", fontWeight: 300, lineHeight: 1.15, color: "#111", fontFamily: "Georgia, serif" }}>{nome}</div>
         <div style={{ marginTop: 14, fontSize: "11pt", color: "#555" }}>
           {v.falecido_nascimento && fmtData(v.falecido_nascimento)}
@@ -456,14 +584,16 @@ function DocNota({ v, e }: { v: V; e: Empresa }) {
 
   if (variante === "3") {
     return (
-      <div style={{ minHeight: "255mm", border: "1.5px solid #4f9fe0", borderRadius: 14, padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-        <div style={{ fontSize: "34pt", color: "#4f9fe0", lineHeight: 1 }}>✦</div>
+      <div style={{ position: "relative", minHeight: "255mm", border: "1.5px solid #4f9fe0", borderRadius: 14, padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+        {enfeite}
+        {simbolo(v, "✦") && <div style={{ fontSize: "34pt", color: "#4f9fe0", lineHeight: 1 }}>{simbolo(v, "✦")}</div>}
         <div style={{ fontStyle: "italic", fontSize: "13pt", color: "#555", marginTop: 10 }}>“Saudade é o amor que fica.”</div>
         <div style={{ margin: "18px 0 8px", fontFamily: "Arial", fontSize: "9pt", letterSpacing: "0.3em", color: "#1b3a5c", fontWeight: 700 }}>EM HOMENAGEM A</div>
+        <FotoFalecido v={v} size="44mm" />
         <div style={{ fontSize: "28pt", fontWeight: 700, color: "#1b3a5c", lineHeight: 1.15 }}>{nome}</div>
         <div style={{ marginTop: 10, fontSize: "12pt" }}>
-          {v.falecido_nascimento && <>✶ {fmtExtenso(v.falecido_nascimento)}</>}
-          {v.falecido_data_obito && <div>✝ {fmtExtenso(v.falecido_data_obito)}</div>}
+          {v.falecido_nascimento && <>{simbolo(v, "✝") === "✝" ? "✶" : "Nasc."} {fmtExtenso(v.falecido_nascimento)}</>}
+          {v.falecido_data_obito && <div>{simbolo(v, "✝") === "✝" ? "✝" : "Falec."} {fmtExtenso(v.falecido_data_obito)}</div>}
         </div>
         <p style={{ marginTop: 26, fontSize: "11.5pt", lineHeight: 1.75, maxWidth: "140mm" }}>
           Com o coração tomado de saudade, {familia.toLowerCase().startsWith("a família") ? "a família" : familia} participa o falecimento de <b>{nome}</b>
@@ -482,11 +612,13 @@ function DocNota({ v, e }: { v: V; e: Empresa }) {
 
   // Variante 1 — Tradicional
   return (
-    <div style={{ minHeight: "255mm", border: "3px double #1b3a5c", padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-      <div style={{ fontSize: "30pt", color: "#1b3a5c", lineHeight: 1 }}>✝</div>
+    <div style={{ position: "relative", minHeight: "255mm", border: "3px double #1b3a5c", padding: "16mm 14mm", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+      {enfeite}
+      {simbolo(v, "✝") && <div style={{ fontSize: "30pt", color: "#1b3a5c", lineHeight: 1 }}>{simbolo(v, "✝")}</div>}
       <div style={{ fontFamily: "Arial", fontWeight: 700, letterSpacing: "0.25em", fontSize: "15pt", color: "#1b3a5c", marginTop: 12 }}>NOTA DE FALECIMENTO</div>
-      <div style={{ width: "40%", borderTop: "1px solid #1b3a5c", margin: "16px 0 26px" }} />
-      <p style={{ fontSize: "12.5pt", lineHeight: 1.85, maxWidth: "150mm", textAlign: "justify" }}>
+      <div style={{ width: "40%", borderTop: "1px solid #1b3a5c", margin: "16px 0 18px" }} />
+      <FotoFalecido v={v} size="44mm" />
+      <p style={{ fontSize: "12.5pt", lineHeight: 1.85, maxWidth: "150mm", textAlign: "justify", marginTop: 10 }}>
         {familia} comunica, com profundo pesar, o falecimento de seu(sua) querido(a) <b style={{ fontSize: "14pt" }}>{nome}</b>
         {idade}
         {v.falecido_data_obito ? `, ocorrido em ${fmtExtenso(v.falecido_data_obito)}` : ""}
@@ -498,7 +630,7 @@ function DocNota({ v, e }: { v: V; e: Empresa }) {
         </p>
       )}
       {extra && <p style={{ fontSize: "11.5pt", maxWidth: "150mm", marginTop: 12, whiteSpace: "pre-wrap" }}>{extra}</p>}
-      <p style={{ marginTop: 22, fontStyle: "italic", fontSize: "12pt" }}>Que descanse em paz.</p>
+      <p style={{ marginTop: 22, fontStyle: "italic", fontSize: "12pt" }}>{v.nota_frase_final || "Que descanse em paz."}</p>
       <div style={{ marginTop: "auto", paddingTop: 24, fontFamily: "Arial", fontSize: "9pt", color: "#444" }}>
         <b style={{ color: "#1b3a5c" }}>{e.nomeFantasia || e.nome}</b>
         {e.telefone && <> — {fmtTel(e.telefone)}</>}
@@ -525,7 +657,7 @@ export function DocumentSheet({ doc, dados, empresa, numero }: Props) {
     }
   })();
   return (
-    <div className={`sheet ${def.landscape ? "landscape" : ""}`} data-doc={doc}>
+    <div className={`sheet ${def.landscape ? "landscape" : ""}`} data-doc={doc} style={doc === "nota" ? { background: fundoNota(v) } : undefined}>
       {body}
     </div>
   );

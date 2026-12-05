@@ -7,6 +7,8 @@ import { EquipeView } from "@/components/app/equipe";
 import { EstoqueView } from "@/components/app/estoque";
 import { PaginaModal } from "@/components/app/pagina-modal";
 import { PerfilView } from "@/components/app/perfil";
+import { Tutorial, useTutorial } from "@/components/app/tutorial";
+import { BotaoInstalar, CartaoInstalar } from "@/components/pwa";
 import type { Me } from "@/components/app/types";
 import { Badge, Icon, Spinner, ThemeToggle } from "@/components/ui";
 import { ApiError, api, tokens } from "@/lib/client";
@@ -20,6 +22,7 @@ export default function PainelPage() {
   const [lojaId, setLojaId] = useState<number | null>(null);
   const [paginaOpen, setPaginaOpen] = useState(false);
   const [erro, setErro] = useState("");
+  const tutorial = useTutorial();
 
   const sair = useCallback(() => {
     tokens.clear();
@@ -92,7 +95,7 @@ export default function PainelPage() {
   const nomeLoja = loja.nomeFantasia || loja.nome;
 
   return (
-    <div className="mx-auto max-w-7xl px-3 pb-10 pt-3 sm:px-4">
+    <div className={`mx-auto px-3 pb-10 pt-3 sm:px-4 ${tab === "atendimentos" ? "max-w-[1680px]" : "max-w-7xl"}`}>
       {/* Barra superior em pílula */}
       <header className="flex flex-wrap items-center gap-2 rounded-[32px] bg-nav p-2 text-nav-ink sm:flex-nowrap sm:rounded-full">
         <div className="flex items-center gap-2 pl-1">
@@ -132,6 +135,10 @@ export default function PainelPage() {
               <Icon name="link" className="h-4 w-4" /> <span className="hidden sm:inline">Link da Página</span>
             </button>
           )}
+          <BotaoInstalar />
+          <button onClick={tutorial.abrir} title="Como usar" className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20">
+            <Icon name="help" className="h-4 w-4" />
+          </button>
           <ThemeToggle />
           <button onClick={sair} title={`Sair (${me.usuario.nome})`} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20">
             <Icon name="out" className="h-4 w-4" />
@@ -146,6 +153,8 @@ export default function PainelPage() {
         </div>
       )}
 
+      <CartaoInstalar />
+
       <main className="mt-4">
         {tab === "atendimentos" && <AtendimentosView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}
         {tab === "estoque" && <EstoqueView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}
@@ -154,6 +163,7 @@ export default function PainelPage() {
       </main>
 
       {paginaOpen && <PaginaModal loja={loja} onClose={() => setPaginaOpen(false)} />}
+      {tutorial.aberto && <Tutorial onClose={tutorial.fechar} />}
     </div>
   );
 }

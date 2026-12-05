@@ -115,6 +115,50 @@ export function SeletorNota({ valor, onChange }: { valor: string; onChange: (v: 
   );
 }
 
+/** Folha A4 em miniatura, escalada para caber na largura disponível (atualiza em tempo real). */
+export function FolhaPreview({
+  doc,
+  dados,
+  empresa,
+  numero,
+  className = "",
+}: {
+  doc: DocKey;
+  dados: AtendimentoDados;
+  empresa: Empresa;
+  numero?: number;
+  className?: string;
+}) {
+  const def = DOCS.find((d) => d.key === doc);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.5);
+  const [h, setH] = useState(1123);
+  const wpx = (def?.landscape ? 297 : 210) * MM;
+
+  useLayoutEffect(() => {
+    const calc = () => {
+      if (boxRef.current) setScale(Math.min(1, (boxRef.current.clientWidth - 2) / wpx));
+      if (sheetRef.current) setH(sheetRef.current.offsetHeight);
+    };
+    calc();
+    const ro = new ResizeObserver(calc);
+    if (boxRef.current) ro.observe(boxRef.current);
+    if (sheetRef.current) ro.observe(sheetRef.current);
+    return () => ro.disconnect();
+  }, [doc, wpx]);
+
+  return (
+    <div ref={boxRef} className={`rounded-2xl bg-soft ${className}`}>
+      <div style={{ width: wpx * scale, height: h * scale, margin: "0 auto", overflow: "hidden" }} className="shadow-lg">
+        <div ref={sheetRef} style={{ width: wpx, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+          <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Modal com pré-visualização fiel e ajustes pontuais do documento. */
 export function DocModal({
   doc,
@@ -136,26 +180,7 @@ export function DocModal({
   onPdf: (k: DocKey) => void;
 }) {
   const def = DOCS.find((d) => d.key === doc);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.5);
-  const [h, setH] = useState(1123);
-
   const land = !!def?.landscape;
-  const wpx = (land ? 297 : 210) * MM;
-
-  useLayoutEffect(() => {
-    if (!doc) return;
-    const calc = () => {
-      if (boxRef.current) setScale(Math.min(1, (boxRef.current.clientWidth - 2) / wpx));
-      if (sheetRef.current) setH(sheetRef.current.offsetHeight);
-    };
-    calc();
-    const ro = new ResizeObserver(calc);
-    if (boxRef.current) ro.observe(boxRef.current);
-    if (sheetRef.current) ro.observe(sheetRef.current);
-    return () => ro.disconnect();
-  }, [doc, wpx]);
 
   if (!doc || !def) return null;
 
@@ -189,13 +214,7 @@ export function DocModal({
               <SeletorNota valor={dados.campos.nota_variante || "1"} onChange={(v) => onChange({ ...dados, campos: { ...dados.campos, nota_variante: v } })} />
             </div>
           )}
-          <div ref={boxRef} className="rounded-2xl bg-soft p-0">
-            <div style={{ width: wpx * scale, height: h * scale, margin: "0 auto", overflow: "hidden" }} className="shadow-lg">
-              <div ref={sheetRef} style={{ width: wpx, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-                <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
-              </div>
-            </div>
-          </div>
+          <FolhaPreview doc={doc} dados={dados} empresa={empresa} numero={numero} />
         </div>
 
         <aside className="order-1 space-y-3 lg:order-2">

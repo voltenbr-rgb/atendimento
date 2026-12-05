@@ -41,6 +41,10 @@ export function Icon({ name, className = "h-5 w-5" }: { name: string; className?
     wa: <path d="M3 21l1.6-5A9 9 0 1 1 8 19.4zM9 9c0 3 3 6 6 6l1.5-1.5-2-1-1 .8c-1-.4-2-1.400-2.400-2.400l.8-1-1-2z" />,
     lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
     shield: <path d="M12 3 4 6v6c0 5 3.500 8 8 9 4.500-1 8-4 8-9V6z" />,
+    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.9.400-1 1-1 1.700M12 17h.01" /></>,
+    phone: <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></>,
+    pen: <path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3" />,
+    flower: <><circle cx="12" cy="9" r="2.5" /><path d="M12 6.5C12 4 14.500 3 15.500 5s-1 3.500-3.500 3.500M12 6.500C12 4 9.500 3 8.500 5s1 3.500 3.500 3.500M12 11.500v9M12 16c2-2 4.500-2 5.500-1M12 18c-2-2-4.500-2-5.500-1" /></>,
   };
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
