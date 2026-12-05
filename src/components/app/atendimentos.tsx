@@ -34,6 +34,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
   const [job, setJob] = useState<Job | null>(null);
   const [urnas, setUrnas] = useState<Urna[]>([]);
   const [coroas, setCoroas] = useState<Coroa[]>([]);
+  const [histAberto, setHistAberto] = useState(false);
 
   const empresa = useMemo(() => toEmpresa(loja), [loja]);
 
@@ -167,7 +168,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
   const prontos = DOCS.filter((d) => status.get(d.key)?.estado === "pronto").map((d) => d.key);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_280px]">
+    <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_auto]">
       {/* ========== Coluna esquerda: documentos ========== */}
       <aside className="anim-in min-w-0 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-[28px] border border-line/60 bg-card p-3">
@@ -240,15 +241,36 @@ export function AtendimentosView({ loja, me }: ViewProps) {
         )}
       </section>
 
-      {/* ========== Coluna direita: histórico ========== */}
-      <aside className="anim-in min-w-0 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1 xl:self-start">
+      {/* ========== Coluna direita: histórico (recolhível) ========== */}
+      <aside className={`anim-in min-w-0 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1 xl:self-start ${histAberto ? "xl:w-[280px]" : ""}`}>
+        {!histAberto ? (
+          <div className="flex items-center gap-2 rounded-[28px] border border-line/60 bg-card p-2 xl:flex-col">
+            <button
+              onClick={() => setHistAberto(true)}
+              title="Abrir histórico"
+              className="flex flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left hover:bg-soft xl:flex-none xl:flex-col xl:px-2 xl:py-3"
+            >
+              <Icon name="clock" className="h-5 w-5 flex-none text-accent-strong" />
+              <span className="text-xs font-semibold xl:[writing-mode:vertical-rl]">Histórico ({lista?.length ?? 0})</span>
+              <Icon name="chev" className="ml-auto h-4 w-4 text-muted xl:ml-0 xl:rotate-90" />
+            </button>
+            <button onClick={novo} title="Novo atendimento" className="grid h-10 w-10 flex-none place-items-center rounded-full bg-nav text-nav-ink hover:brightness-110">
+              <Icon name="plus" className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
         <div className="rounded-[28px] border border-line/60 bg-card p-3">
           <div className="flex items-center justify-between gap-2 px-1 pb-2">
             <div>
               <h2 className="text-sm font-semibold">Histórico</h2>
               <p className="text-[11px] text-muted">{lista?.length ?? 0} de {limite} · até {dias} dias</p>
             </div>
-            <Btn size="sm" variant="dark" onClick={novo}><Icon name="plus" className="h-3.5 w-3.5" /> Novo</Btn>
+            <div className="flex gap-1">
+              <Btn size="sm" variant="dark" onClick={novo}><Icon name="plus" className="h-3.5 w-3.5" /> Novo</Btn>
+              <button onClick={() => setHistAberto(false)} title="Recolher histórico" className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink">
+                <Icon name="x" className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <div className="mx-1 mb-3 h-1.5 overflow-hidden rounded-full bg-soft">
             <div className="h-full rounded-full bg-accent-strong transition-all" style={{ width: `${Math.min(100, ((lista?.length ?? 0) / limite) * 100)}%` }} />
@@ -263,7 +285,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
                 const ativo = atual?.id === i.id;
                 return (
                   <li key={i.id} className={`group flex items-center gap-2 rounded-2xl p-2 transition ${ativo ? "bg-accent/40" : "hover:bg-soft"}`}>
-                    <button onClick={() => abrir(i.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                    <button onClick={() => { abrir(i.id); setHistAberto(false); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                       <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-soft text-xs font-bold">{String(i.numero).padStart(2, "0")}</span>
                       <span className="min-w-0">
                         <b className="block truncate text-[13px]">{i.falecidoNome || "Falecido(a) não informado"}</b>
@@ -282,6 +304,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
             Guardamos os últimos {limite} atendimentos por {dias} dias. Ao salvar um novo além do limite, o mais antigo sai automaticamente.
           </p>
         </div>
+        )}
       </aside>
 
       {dados && (

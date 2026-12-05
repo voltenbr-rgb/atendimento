@@ -152,36 +152,38 @@ export function EstoqueView({ loja, me }: ViewProps) {
           ) : urnas.length === 0 ? (
             <Card className="py-14 text-center text-sm text-muted">Nenhuma urna cadastrada ainda.</Card>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
               {urnas.map((u) => (
-                <article key={u.id} className="anim-in overflow-hidden rounded-[28px] border border-line/60 bg-card">
-                  <div className="relative aspect-[4/3] bg-soft">
+                <article key={u.id} className="anim-in flex gap-3 rounded-3xl border border-line/60 bg-card p-3">
+                  <div className="relative h-20 w-20 flex-none overflow-hidden rounded-2xl bg-soft">
                     {u.fotoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={u.fotoUrl} alt={u.nome} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
-                      <div className="grid h-full place-items-center text-muted"><Icon name="box" className="h-10 w-10" /></div>
+                      <div className="grid h-full place-items-center text-muted"><Icon name="box" className="h-7 w-7" /></div>
                     )}
-                    {u.descontoPct > 0 && <span className="absolute left-3 top-3 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">−{u.descontoPct}%</span>}
-                    <span className="absolute right-3 top-3"><Badge tone={u.quantidade > 0 ? "ok" : "danger"}>{u.quantidade > 0 ? "Disponível" : "Esgotada"}</Badge></span>
+                    {u.descontoPct > 0 && <span className="absolute left-1 top-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink">−{u.descontoPct}%</span>}
                   </div>
-                  <div className="p-4">
-                    <h3 className="font-semibold">{u.nome}</h3>
-                    <p className="mt-1 text-lg font-semibold">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="truncate text-sm font-semibold">{u.nome}</h3>
+                      <Badge tone={u.quantidade > 0 ? "ok" : "danger"}>{u.quantidade > 0 ? "Disponível" : "Esgotada"}</Badge>
+                    </div>
+                    <p className="text-base font-semibold">
                       {brl(comDesconto(u.valor, u.descontoPct))}
-                      {u.descontoPct > 0 && <span className="ml-2 text-sm font-normal text-muted line-through">{brl(u.valor)}</span>}
+                      {u.descontoPct > 0 && <span className="ml-2 text-xs font-normal text-muted line-through">{brl(u.valor)}</span>}
                     </p>
-                    <p className="mt-1 line-clamp-3 min-h-12 whitespace-pre-line text-xs text-muted">{u.descricao || "Sem descrição."}</p>
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 rounded-full bg-soft p-1">
-                        {canEdit && <button onClick={() => qtd(u, -1)} className="h-7 w-7 rounded-full bg-card text-sm" aria-label="Diminuir">−</button>}
-                        <span className="min-w-14 text-center text-xs font-medium">{u.quantidade} un.</span>
-                        {canEdit && <button onClick={() => qtd(u, 1)} className="h-7 w-7 rounded-full bg-card text-sm" aria-label="Aumentar">+</button>}
+                    <p className="line-clamp-1 text-xs text-muted" title={u.descricao}>{u.descricao || "Sem descrição."}</p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 rounded-full bg-soft p-0.5">
+                        {canEdit && <button onClick={() => qtd(u, -1)} className="h-6 w-6 rounded-full bg-card text-sm" aria-label="Diminuir">−</button>}
+                        <span className="min-w-12 text-center text-xs font-medium">{u.quantidade} un.</span>
+                        {canEdit && <button onClick={() => qtd(u, 1)} className="h-6 w-6 rounded-full bg-card text-sm" aria-label="Aumentar">+</button>}
                       </div>
                       {canEdit && (
                         <div className="flex gap-1">
-                          <button onClick={() => setEdit(u)} className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-ink" title="Editar"><Icon name="edit" className="h-4 w-4" /></button>
-                          <button onClick={() => excluir(u)} className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-danger" title="Excluir"><Icon name="trash" className="h-4 w-4" /></button>
+                          <button onClick={() => setEdit(u)} className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink" title="Editar"><Icon name="edit" className="h-3.5 w-3.5" /></button>
+                          <button onClick={() => excluir(u)} className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-danger" title="Excluir"><Icon name="trash" className="h-3.5 w-3.5" /></button>
                         </div>
                       )}
                     </div>
@@ -228,7 +230,7 @@ function UrnaModal({ lojaId, urna, onClose, onSaved }: { lojaId: number; urna: P
   return (
     <Modal open onClose={onClose} title={urna.id ? "Editar urna" : "Nova urna"} footer={<><Btn onClick={onClose}>Cancelar</Btn><Btn variant="primary" loading={saving} onClick={salvar}>Salvar</Btn></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2"><FotoUpload label="Foto da urna" value={f.fotoUrl} onChange={(u) => setF({ ...f, fotoUrl: u })} /></div>
+        <div className="sm:col-span-2"><FotoUpload label="Foto da urna" maxW={640} value={f.fotoUrl} onChange={(u) => setF({ ...f, fotoUrl: u })} /></div>
         <Field label="Nome / modelo" className="sm:col-span-2"><Input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
         <Field label="Valor (R$)"><Input type="number" min={0} step="0.01" value={f.valor} onChange={(e) => setF({ ...f, valor: Number(e.target.value) })} /></Field>
         <Field label="Quantidade em estoque"><Input type="number" min={0} value={f.quantidade} onChange={(e) => setF({ ...f, quantidade: Number(e.target.value) })} /></Field>

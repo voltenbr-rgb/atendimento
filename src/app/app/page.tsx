@@ -23,6 +23,14 @@ export default function PainelPage() {
   const [paginaOpen, setPaginaOpen] = useState(false);
   const [erro, setErro] = useState("");
   const tutorial = useTutorial();
+  const [avisoTesteFechado, setAvisoTesteFechado] = useState(false);
+  useEffect(() => {
+    try {
+      setAvisoTesteFechado(sessionStorage.getItem("arca_aviso_teste") === "fechado");
+    } catch {
+      /* sem armazenamento */
+    }
+  }, []);
 
   const sair = useCallback(() => {
     tokens.clear();
@@ -146,10 +154,27 @@ export default function PainelPage() {
         </div>
       </header>
 
-      {me.funeraria.status === "teste" && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-full bg-accent/40 px-5 py-2 text-xs">
+      {me.funeraria.status === "teste" && !avisoTesteFechado && (
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-full bg-accent/40 py-1.5 pl-5 pr-1.5 text-xs">
           <span>Período de teste gratuito — {me.funeraria.diasRestantes ?? 0} dia(s) restante(s).</span>
-          <Badge tone="warn">Teste</Badge>
+          <span className="flex items-center gap-2">
+            <Badge tone="warn">Teste</Badge>
+            <button
+              onClick={() => {
+                setAvisoTesteFechado(true);
+                try {
+                  sessionStorage.setItem("arca_aviso_teste", "fechado");
+                } catch {
+                  /* sem armazenamento */
+                }
+              }}
+              aria-label="Fechar aviso"
+              title="Fechar"
+              className="grid h-7 w-7 place-items-center rounded-full hover:bg-black/10"
+            >
+              <Icon name="x" className="h-3.5 w-3.5" />
+            </button>
+          </span>
         </div>
       )}
 
