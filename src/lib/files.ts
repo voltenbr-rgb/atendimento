@@ -14,15 +14,16 @@ export async function salvarArquivo(nome: string, tipo: string, dados: ArrayBuff
   await d1().prepare("INSERT INTO arquivos (nome, tipo, dados) VALUES (?, ?, ?)").bind(nome, tipo, dados).run();
 }
 
-export async function lerArquivo(nome: string): Promise<{ tipo: string; dados: Uint8Array<ArrayBuffer> } | null> {
+export async function lerArquivo(nome: string): Promise<{ tipo: string; dados: ArrayBuffer } | null> {
   const row = await d1()
     .prepare("SELECT tipo, dados FROM arquivos WHERE nome = ?")
     .bind(nome)
     .first<{ tipo: string; dados: ArrayBuffer | number[] }>();
   if (!row) return null;
-  const dados: Uint8Array<ArrayBuffer> = Array.isArray(row.dados)
-    ? Uint8Array.from(row.dados)
-    : new Uint8Array(row.dados as ArrayBuffer);
+  // O D1 pode devolver o BLOB como ArrayBuffer ou como lista de bytes.
+  const dados: ArrayBuffer = Array.isArray(row.dados)
+    ? (Uint8Array.from(row.dados).buffer as ArrayBuffer)
+    : (row.dados as ArrayBuffer);
   return { tipo: row.tipo, dados };
 }
 
