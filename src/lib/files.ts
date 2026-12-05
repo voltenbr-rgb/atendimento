@@ -1,19 +1,33 @@
 /**
  * Armazenamento leve de imagens já comprimidas no navegador.
- * O banco guarda apenas a referência (/api/files/<nome>); o arquivo fica no R2 (binding "ARQUIVOS").
+ * Ficam na tabela `arquivos` do próprio D1 (BLOB); as outras tabelas guardam só a referência /api/files/<nome>.
  */
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export const NOME_ARQUIVO = /^[a-f0-9-]{36}\.(webp|jpg|png)$/;
 
-export function bucket() {
-  return getCloudflareContext().env.ARQUIVOS;
+function d1() {
+  return getCloudflareContext().env.DB;
 }
 
-/** Remove um arquivo de upload a partir da URL de referência (ignora falhas). */
+export async function salvarArquivo(nome: string, tipo: string, dados: ArrayBuffer) {
+  await d1().prepare("INSERT INTO arquivos (nome, tipo, dados) VALUES (?, ?, ?)").bind(nome, tipo, dados).run();
+}
+
+export async function lerArquivo(nome: string): Promise<{ tipo: string; dados: Uint8Array } | null> {
+  const row = await d1()
+    .prepare("SELECT tipo, dados FROM arquivos WHERE nome = ?")
+    .bind(nome)
+    .first<{ tipo: string; dados: ArrayBuffer | number[] }>();
+  if (!row) return null;
+  const dados = Array.isArray(row.dados) ? Uint8Array.from(row.dados) : new Uint8Array(row.dados);
+  return { tipo: row.tipo, dados };
+}
+
+/** Remove um arquivo a partir da URL de referência (ignora falhas). */
 export async function removerArquivo(url: string | null | undefined) {
   if (!url || !url.startsWith("/api/files/")) return;
   const nome = url.slice("/api/files/".length);
   if (!NOME_ARQUIVO.test(nome)) return;
-  await bucket().delete(nome).catch(() => undefined);
+  await d1().prepare("DELETE FROM arquivos WHERE nome = ?").bind(nome).run().catch(() => undefined);
 }

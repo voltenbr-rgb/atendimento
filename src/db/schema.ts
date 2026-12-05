@@ -3,7 +3,7 @@
  *
  * funerarias (assinantes) → lojas (unidades) → atendimento / urnas / coroas / pagina_publica
  * Banco: Cloudflare D1 (SQLite). Datas em milissegundos (INTEGER), JSON em TEXT, booleanos em 0/1.
- * Imagens NUNCA são gravadas no banco: apenas a URL/referência do arquivo (guardado no R2).
+ * Imagens NUNCA são gravadas no banco: apenas a URL/referência do arquivo (tabela `arquivos`, BLOB).
  */
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";

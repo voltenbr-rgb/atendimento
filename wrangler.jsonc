@@ -13,6 +13,5 @@
       "database_id": "ed073d5d-910d-49f2-b768-492b5c1acf8f",
       "migrations_dir": "migrations"
     }
-  ],
-  "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "atendimento-arquivos" }]
+  ]
 }

@@ -5,5 +5,5 @@ const nextConfig: NextConfig = {};
 
 export default nextConfig;
 
-// Disponibiliza os bindings (DB, ARQUIVOS) também no `npm run dev`.
+// Disponibiliza os bindings (DB) também no `npm run dev`.
 initOpenNextCloudflareForDev();

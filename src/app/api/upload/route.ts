@@ -1,12 +1,12 @@
 import { HttpError, handle, requireUser } from "@/lib/auth";
-import { bucket } from "@/lib/files";
+import { salvarArquivo } from "@/lib/files";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 700 * 1024; // imagens já chegam comprimidas (~800px WebP/JPEG)
 const EXT: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
 
-/** Recebe imagem comprimida no navegador, grava no R2 e devolve apenas a referência (URL). */
+/** Recebe imagem comprimida no navegador, grava no D1 e devolve apenas a referência (URL). */
 export const POST = handle(async (req: Request) => {
   await requireUser(req);
   const form = await req.formData();
@@ -16,6 +16,6 @@ export const POST = handle(async (req: Request) => {
   if (!ext) throw new HttpError(400, "Formato inválido. Use WebP, JPEG ou PNG.");
   if (file.size > MAX_BYTES) throw new HttpError(413, "Imagem muito pesada. Reduza o tamanho e tente novamente.");
   const nome = `${crypto.randomUUID()}.${ext}`;
-  await bucket().put(nome, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+  await salvarArquivo(nome, file.type, await file.arrayBuffer());
   return Response.json({ url: `/api/files/${nome}` });
 });
