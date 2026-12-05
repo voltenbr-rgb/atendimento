@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Btn, Card, Field, Icon, Input, Modal, Select, Spinner, Textarea, useToast } from "@/components/ui";
 import { FotoUpload } from "@/components/app/foto-upload";
 import type { Coroa, Urna, ViewProps } from "@/components/app/types";
-import { api, brl, comDesconto } from "@/lib/client";
+import { api, brl, comDesconto, enviarImagem } from "@/lib/client";
 
 /** Copia texto com fallback para ambientes sem Clipboard API. */
 export async function copiar(texto: string): Promise<boolean> {
@@ -20,6 +20,48 @@ export async function copiar(texto: string): Promise<boolean> {
     t.remove();
     return ok;
   }
+}
+
+/** Miniatura clicável que envia (comprimida) a foto do modelo de coroa. */
+function FotoMini({ value, onChange, disabled }: { value?: string; onChange: (url: string) => void; disabled?: boolean }) {
+  const toast = useToast();
+  const [loading, setLoading] = useState(false);
+  const id = useState(() => `foto-${Math.random().toString(36).slice(2)}`)[0];
+  async function escolher(file?: File) {
+    if (!file) return;
+    setLoading(true);
+    try {
+      onChange(await enviarImagem(file, 600));
+    } catch (e) {
+      toast((e as Error).message, "erro");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <div className="relative">
+      <label
+        htmlFor={disabled ? undefined : id}
+        title={value ? "Trocar foto do modelo" : "Enviar foto do modelo"}
+        className={`grid h-10 w-10 place-items-center overflow-hidden rounded-xl border border-dashed border-line bg-soft/60 text-muted ${disabled ? "" : "cursor-pointer hover:bg-soft"}`}
+      >
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt="" className="h-full w-full object-cover" />
+        ) : loading ? (
+          <Spinner className="h-4 w-4" />
+        ) : (
+          <Icon name="img" className="h-4 w-4" />
+        )}
+      </label>
+      {value && !disabled && (
+        <button type="button" onClick={() => onChange("")} title="Remover foto" className="absolute -right-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full bg-danger text-white">
+          <Icon name="x" className="h-2.5 w-2.5" />
+        </button>
+      )}
+      <input id={id} type="file" accept="image/*" hidden onChange={(e) => { escolher(e.target.files?.[0]); e.target.value = ""; }} />
+    </div>
+  );
 }
 
 /** Editor de coroas/tamanhos — reutilizado no modal da página pública. */
@@ -47,17 +89,18 @@ export function CoroasEditor({ lojaId, inicial, onSaved, canEdit = true }: { loj
 
   return (
     <div>
-      <div className="hidden grid-cols-[1fr_110px_90px_70px_36px] gap-2 px-1 pb-1 text-xs text-muted sm:grid">
-        <span>Tamanho</span><span>Valor (R$)</span><span>Qtd.</span><span>Ativa</span><span />
+      <div className="hidden grid-cols-[40px_1fr_100px_70px_64px_36px] gap-2 px-1 pb-1 text-xs text-muted sm:grid">
+        <span>Foto</span><span>Tamanho / modelo</span><span>Valor (R$)</span><span>Qtd.</span><span>Disponível</span><span />
       </div>
       <div className="grid gap-2">
         {rows.map((c, i) => (
-          <div key={c.id ?? `n${i}`} className="grid grid-cols-2 items-center gap-2 rounded-2xl bg-bg/60 p-2 sm:grid-cols-[1fr_110px_90px_70px_36px] sm:bg-transparent sm:p-0">
-            <Input disabled={!canEdit} className="col-span-2 sm:col-span-1" placeholder="Ex.: Média" value={c.tamanho} onChange={(e) => set(i, { tamanho: e.target.value })} />
-            <Input disabled={!canEdit} type="number" min={0} step="0.01" value={c.valor} onChange={(e) => set(i, { valor: Number(e.target.value) })} />
-            <Input disabled={!canEdit} type="number" min={0} value={c.quantidade} onChange={(e) => set(i, { quantidade: Number(e.target.value) })} />
+          <div key={c.id ?? `n${i}`} className="grid grid-cols-6 items-center gap-2 rounded-2xl bg-bg/60 p-2 sm:grid-cols-[40px_1fr_100px_70px_64px_36px] sm:bg-transparent sm:p-0">
+            <FotoMini disabled={!canEdit} value={c.fotoUrl} onChange={(u) => set(i, { fotoUrl: u })} />
+            <Input disabled={!canEdit} className="col-span-5 sm:col-span-1" placeholder="Ex.: Média" value={c.tamanho} onChange={(e) => set(i, { tamanho: e.target.value })} />
+            <Input disabled={!canEdit} className="col-span-2 sm:col-span-1" type="number" min={0} step="0.01" value={c.valor} onChange={(e) => set(i, { valor: Number(e.target.value) })} />
+            <Input disabled={!canEdit} className="col-span-2 sm:col-span-1" type="number" min={0} value={c.quantidade} onChange={(e) => set(i, { quantidade: Number(e.target.value) })} />
             <label className="flex items-center gap-2 text-xs text-muted">
-              <input disabled={!canEdit} type="checkbox" checked={c.ativo} onChange={(e) => set(i, { ativo: e.target.checked })} className="h-4 w-4 accent-[var(--accent-strong)]" /> <span className="sm:hidden">Ativa</span>
+              <input disabled={!canEdit} type="checkbox" checked={c.ativo} onChange={(e) => set(i, { ativo: e.target.checked })} className="h-4 w-4 accent-[var(--accent-strong)]" /> <span className="sm:hidden">Disponível</span>
             </label>
             {canEdit && (
               <button onClick={() => setRows((r) => r.filter((_, idx) => idx !== i))} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-danger/10 hover:text-danger" title="Remover">
@@ -67,9 +110,10 @@ export function CoroasEditor({ lojaId, inicial, onSaved, canEdit = true }: { loj
           </div>
         ))}
       </div>
+      <p className="mt-2 text-[11px] text-muted">Desmarcar “Disponível” mantém a coroa na página pública como “Indisponível no momento”. Envie uma foto para mostrar o modelo ao cliente.</p>
       {canEdit && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Btn size="sm" onClick={() => setRows((r) => [...r, { tamanho: "", valor: 0, quantidade: 0, descontoPct: 0, ativo: true }])}><Icon name="plus" className="h-3.5 w-3.5" /> Tamanho</Btn>
+          <Btn size="sm" onClick={() => setRows((r) => [...r, { tamanho: "", valor: 0, quantidade: 0, descontoPct: 0, ativo: true, fotoUrl: "" }])}><Icon name="plus" className="h-3.5 w-3.5" /> Tamanho</Btn>
           <Btn size="sm" variant="dark" loading={saving} onClick={salvar}>Salvar coroas</Btn>
         </div>
       )}

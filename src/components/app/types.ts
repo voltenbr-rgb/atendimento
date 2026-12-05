@@ -52,6 +52,7 @@ export type Coroa = {
   quantidade: number;
   descontoPct: number;
   ativo: boolean;
+  fotoUrl?: string;
 };
 
 export type ViewProps = { loja: Loja; me: Me; refreshMe: () => Promise<void> };

@@ -9,10 +9,10 @@ import { Badge, Icon, Modal, ThemeToggle } from "@/components/ui";
 import { brl, comDesconto, fmtTel, waLink } from "@/lib/client";
 
 type Plano = { nome: string; descricao: string; preco: string; itens: string[] };
-type Coroa = { id: number; tamanho: string; valor: number; quantidade: number; descontoPct: number; ativo: boolean };
+type Coroa = { id: number; tamanho: string; valor: number; quantidade: number; descontoPct: number; ativo: boolean; fotoUrl?: string };
 type Urna = { id: number; nome: string; valor: number; descricao: string; fotoUrl: string; quantidade: number; descontoPct: number };
 type Loja = { nome: string; logoUrl: string; telefone: string; endereco: string; cidade: string };
-type Pagina = { titulo: string; subtitulo: string; whatsappCoroas: string; whatsappPlanos: string; planos: Plano[]; mensagens: string[]; pagamentos: string[] };
+type Pagina = { titulo: string; subtitulo: string; whatsappCoroas: string; whatsappPlanos: string; planos: Plano[]; mensagens: string[]; pagamentos: string[]; capaUrl?: string; topoEstilo?: string };
 
 function Topo({ loja, titulo, subtitulo }: { loja: Loja; titulo?: string; subtitulo?: string }) {
   return (
@@ -87,7 +87,11 @@ function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; 
 }
 
 export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: Pagina; coroas: Coroa[] }) {
-  const lista = coroas.filter((c) => c.ativo);
+  const lista = [...coroas].sort((a, b) => Number(b.ativo) - Number(a.ativo));
+  const disponiveis = lista.filter((c) => c.ativo);
+  const aPartir = disponiveis.length ? Math.min(...disponiveis.map((c) => comDesconto(c.valor, c.descontoPct))) : 0;
+  const [abertas, setAbertas] = useState(false);
+  const capa = pagina.topoEstilo === "capa" && pagina.capaUrl ? pagina.capaUrl : "";
   const planos = pagina.planos.filter((p) => p.nome.trim());
   const sugestoes = pagina.mensagens.filter((m) => m.trim());
   const [pedido, setPedido] = useState<Coroa | null>(null);
@@ -116,7 +120,10 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
   }, [sugestoes.length]);
 
   const textoFaixa = faixa.trim() || sugestoes[dica] || "Saudades eternas";
-  const irParaCoroas = () => document.getElementById("coroas")?.scrollIntoView({ behavior: "smooth" });
+  const irParaCoroas = () => {
+    setAbertas(true);
+    setTimeout(() => document.getElementById("coroas")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
 
   const perguntas: [string, string][] = [
     ["Como faço o pedido da coroa?", "Escolha o tamanho, escreva a homenagem da faixa e envie. O pedido chega pronto no WhatsApp da nossa equipe, que confirma tudo com você."],
@@ -153,10 +160,25 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
 
       {/* Hero claro com prévia interativa da faixa */}
       <section className="relative overflow-hidden bg-gradient-to-b from-soft/80 via-white to-white dark:from-soft/40 dark:via-bg dark:to-bg">
-        <div className="pointer-events-none absolute -right-20 -top-28 h-96 w-96 rounded-full bg-accent/30 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 top-40 h-72 w-72 rounded-full bg-accent-strong/10 blur-3xl" />
+        {capa ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={capa} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-b from-white/80 via-white/85 to-white md:bg-gradient-to-r md:from-white md:via-white/85 md:to-white/25 dark:from-bg dark:via-bg/85 dark:to-bg/40" />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-white dark:to-bg" />
+          </>
+        ) : (
+          <>
+            <div className="pointer-events-none absolute -right-20 -top-28 h-96 w-96 rounded-full bg-accent/30 blur-3xl" />
+            <div className="pointer-events-none absolute -left-24 top-40 h-72 w-72 rounded-full bg-accent-strong/10 blur-3xl" />
+          </>
+        )}
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-10 md:grid-cols-[1.1fr_1fr] md:pb-20 md:pt-16">
           <div className="anim-in">
+            {capa && loja.logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={loja.logoUrl} alt={loja.nome} className="mb-5 h-20 w-20 rounded-3xl bg-white object-cover shadow-lg ring-4 ring-white" />
+            )}
             <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-3 py-1 text-xs text-muted dark:bg-card">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#25d366]" /> Pedidos pelo WhatsApp
             </span>
@@ -215,51 +237,99 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
       <main className="mx-auto max-w-6xl px-4">
         {/* Coroas */}
         <section id="coroas" className="scroll-mt-20 pt-6">
+          {/* Chamada: as opções só aparecem quando a pessoa clica */}
           <Reveal>
-            <p className="text-xs font-semibold uppercase tracking-widest text-accent-strong">Homenagens</p>
-            <h2 className="mt-1 text-2xl font-semibold sm:text-3xl">Coroas de flores</h2>
-            <p className="mt-1 text-sm text-muted">Toque em um tamanho. Na próxima etapa você confirma a mensagem da faixa.</p>
+            <button
+              onClick={() => (abertas ? setAbertas(false) : irParaCoroas())}
+              aria-expanded={abertas}
+              className="group flex w-full items-center gap-4 rounded-[32px] border border-line bg-white p-4 text-left shadow-sm transition hover:border-accent-strong/50 hover:shadow-lg sm:p-5 dark:bg-card"
+            >
+              <span className="grid h-20 w-20 flex-none place-items-center rounded-3xl bg-soft transition group-hover:rotate-6">
+                <CoroaArte size={70} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold uppercase tracking-widest text-accent-strong">Homenagens</span>
+                <span className="mt-0.5 block text-xl font-semibold sm:text-2xl">Coroas de flores</span>
+                <span className="mt-0.5 block text-sm text-muted">
+                  {lista.length === 0
+                    ? "Fale com a equipe pelo WhatsApp"
+                    : `${lista.length} ${lista.length === 1 ? "modelo" : "modelos"}${aPartir ? ` · a partir de ${brl(aPartir)}` : ""}`}
+                </span>
+              </span>
+              <span className={`flex h-11 flex-none items-center gap-2 rounded-full px-4 text-sm font-semibold transition sm:px-5 ${abertas ? "bg-soft text-ink" : "bg-nav text-nav-ink"}`}>
+                <span className="hidden sm:inline">{abertas ? "Fechar" : "Ver coroas"}</span>
+                <Icon name="chev" className={`h-4 w-4 transition ${abertas ? "rotate-180" : ""}`} />
+              </span>
+            </button>
           </Reveal>
-          {lista.length === 0 ? (
-            <p className="mt-8 rounded-3xl bg-soft p-8 text-center text-sm text-muted">Nenhuma coroa disponível no momento. Fale com a equipe pelo WhatsApp.</p>
-          ) : (
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {lista.map((c, i) => {
-                const ok = c.quantidade > 0;
-                return (
-                  <Reveal key={c.id} delay={i * 90}>
-                    <button
-                      onClick={() => setPedido(c)}
-                      className="group flex h-full w-full flex-col overflow-hidden rounded-[28px] border border-line bg-white text-left shadow-sm transition duration-300 hover:-translate-y-1 hover:border-accent-strong/50 hover:shadow-xl dark:bg-card"
-                    >
-                      <div className="relative grid place-items-center bg-gradient-to-b from-soft/70 to-white py-6 dark:to-card">
-                        <div className="transition-transform duration-700 group-hover:rotate-12 group-hover:scale-105">
-                          <CoroaArte size={110 + Math.min(i, 3) * 22} tom={i} />
+
+          <div className={`grid transition-all duration-500 ease-out ${abertas ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+            <div className="overflow-hidden" inert={!abertas}>
+              {lista.length === 0 ? (
+                <p className="mt-4 rounded-3xl bg-soft p-8 text-center text-sm text-muted">Nenhuma coroa cadastrada no momento. Fale com a equipe pelo WhatsApp.</p>
+              ) : (
+                <div className="grid gap-4 px-0.5 pb-2 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {lista.map((c, i) => {
+                    const ativa = c.ativo;
+                    const estoque = c.quantidade > 0;
+                    return (
+                      <button
+                        key={c.id}
+                        onClick={() => ativa && setPedido(c)}
+                        disabled={!ativa}
+                        style={{ transitionDelay: abertas ? `${i * 60}ms` : "0ms" }}
+                        className={`group flex h-full w-full flex-col overflow-hidden rounded-[28px] border border-line bg-white text-left shadow-sm transition duration-300 dark:bg-card ${
+                          ativa ? "hover:-translate-y-1 hover:border-accent-strong/50 hover:shadow-xl" : "cursor-not-allowed"
+                        } ${abertas ? "translate-y-0" : "translate-y-4"}`}
+                      >
+                        <div className={`relative aspect-[4/3] overflow-hidden bg-gradient-to-b from-soft/70 to-white dark:to-card ${ativa ? "" : "grayscale"}`}>
+                          {c.fotoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={c.fotoUrl} alt={`Coroa ${c.tamanho}`} loading="lazy" className={`h-full w-full object-cover transition duration-700 ${ativa ? "group-hover:scale-105" : "opacity-60"}`} />
+                          ) : (
+                            <div className={`grid h-full place-items-center transition-transform duration-700 ${ativa ? "group-hover:rotate-12 group-hover:scale-105" : "opacity-50"}`}>
+                              <CoroaArte size={110 + Math.min(i, 3) * 18} tom={i} />
+                            </div>
+                          )}
+                          {ativa && c.descontoPct > 0 && (
+                            <span className="absolute left-3 top-3 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">−{c.descontoPct}%</span>
+                          )}
+                          <span
+                            className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur ${
+                              !ativa ? "bg-ink/70 text-white" : estoque ? "bg-white/90 text-ok" : "bg-white/90 text-muted"
+                            }`}
+                          >
+                            {!ativa ? "Indisponível no momento" : estoque ? "● Disponível" : "Sob consulta"}
+                          </span>
                         </div>
-                        {c.descontoPct > 0 && (
-                          <span className="absolute left-4 top-4 rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">−{c.descontoPct}%</span>
-                        )}
-                        <span className={`absolute right-4 top-4 rounded-full px-2.5 py-1 text-[11px] font-medium ${ok ? "bg-ok/10 text-ok" : "bg-soft text-muted"}`}>
-                          {ok ? "Disponível" : "Sob consulta"}
-                        </span>
-                      </div>
-                      <div className="flex flex-1 flex-col p-5">
-                        <h3 className="text-lg font-semibold">Coroa {c.tamanho}</h3>
-                        <p className="mt-1 text-2xl font-semibold">
-                          {brl(comDesconto(c.valor, c.descontoPct))}
-                          {c.descontoPct > 0 && <span className="ml-2 text-sm font-normal text-muted line-through">{brl(c.valor)}</span>}
-                        </p>
-                        <p className="mt-1 text-xs text-muted">Com faixa personalizada. Entrega combinada com a equipe.</p>
-                        <span className="mt-5 flex h-12 items-center justify-center gap-2 rounded-full bg-nav text-sm font-semibold text-nav-ink transition group-hover:bg-accent-strong group-hover:text-white">
-                          Pedir esta coroa <span className="transition-transform group-hover:translate-x-1">→</span>
-                        </span>
-                      </div>
-                    </button>
-                  </Reveal>
-                );
-              })}
+                        <div className="flex flex-1 flex-col p-5">
+                          <h3 className={`text-lg font-semibold ${ativa ? "" : "text-muted"}`}>Coroa {c.tamanho}</h3>
+                          <p className={`mt-1 text-2xl font-semibold ${ativa ? "" : "text-muted"}`}>
+                            {brl(comDesconto(c.valor, c.descontoPct))}
+                            {ativa && c.descontoPct > 0 && <span className="ml-2 text-sm font-normal text-muted line-through">{brl(c.valor)}</span>}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">{ativa ? "Com faixa personalizada. Entrega combinada com a equipe." : "Este modelo voltará em breve. Veja as outras opções."}</p>
+                          <span
+                            className={`mt-5 flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold transition ${
+                              ativa ? "bg-nav text-nav-ink group-hover:bg-accent-strong group-hover:text-white" : "bg-soft text-muted"
+                            }`}
+                          >
+                            {ativa ? (
+                              <>
+                                Pedir esta coroa <span className="transition-transform group-hover:translate-x-1">→</span>
+                              </>
+                            ) : (
+                              "Indisponível no momento"
+                            )}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </section>
 
         {/* Como funciona */}
@@ -500,6 +570,20 @@ function PedidoCoroa({ coroa, pagina, zap, mensagemInicial = "", onClose }: { co
 
       {passo === 0 && (
         <div className="grid gap-4">
+          <div className="flex items-center gap-3 rounded-3xl bg-soft/60 p-3">
+            <span className="grid h-16 w-16 flex-none place-items-center overflow-hidden rounded-2xl bg-white">
+              {coroa.fotoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={coroa.fotoUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <CoroaArte size={56} />
+              )}
+            </span>
+            <span className="text-sm">
+              <b className="block">Coroa {coroa.tamanho}</b>
+              <span className="text-muted">{preco} · faixa personalizada</span>
+            </span>
+          </div>
           <label className="grid gap-1.5">
             <span className="text-sm font-medium">Nome do(a) falecido(a)</span>
             <input autoFocus value={falecido} onChange={(e) => setFalecido(e.target.value)} placeholder="Ex.: Maria Aparecida da Silva" className={campo} />

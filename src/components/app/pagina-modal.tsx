@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Btn, Field, Icon, Input, Modal, Spinner, Switch, Textarea, useToast } from "@/components/ui";
 import { CoroasEditor, copiar } from "@/components/app/estoque";
+import { FotoUpload } from "@/components/app/foto-upload";
 import type { Coroa, Loja } from "@/components/app/types";
 import { api } from "@/lib/client";
 
@@ -16,6 +17,8 @@ type Pagina = {
   mensagens: string[];
   pagamentos: string[];
   ativa: boolean;
+  capaUrl: string;
+  topoEstilo: string;
 };
 
 const TABS = [
@@ -40,7 +43,7 @@ export function PaginaModal({ loja, onClose }: { loja: Loja; onClose: () => void
         while (planos.length < 3) planos.push({ nome: "", descricao: "", preco: "", itens: [] });
         const mensagens = [...r.pagina.mensagens];
         while (mensagens.length < 10) mensagens.push("");
-        setP({ ...r.pagina, planos, mensagens });
+        setP({ ...r.pagina, planos, mensagens, capaUrl: r.pagina.capaUrl ?? "", topoEstilo: r.pagina.topoEstilo ?? "logo" });
         setCoroas(r.coroas);
         setSlug(r.slug);
       })
@@ -145,6 +148,42 @@ export function PaginaModal({ loja, onClose }: { loja: Loja; onClose: () => void
 
           {tab === "geral" && (
             <div className="grid gap-3">
+              <div>
+                <p className="mb-2 text-xs font-medium text-muted">Topo da página</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {([
+                    ["logo", "Só a logo", "Visual limpo, fundo claro com a logo pequena no topo."],
+                    ["capa", "Capa com degradê", "Uma foto de fundo no topo, suavizada por um degradê branco."],
+                  ] as const).map(([k, t, d]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => upd({ topoEstilo: k })}
+                      className={`rounded-2xl border p-3 text-left transition ${p.topoEstilo === k ? "border-accent-strong bg-accent/30" : "border-line hover:bg-soft"}`}
+                    >
+                      <span
+                        className="mb-2 block h-14 rounded-xl border border-line"
+                        style={{
+                          background:
+                            k === "capa"
+                              ? p.capaUrl
+                                ? `linear-gradient(90deg, #fff 30%, rgba(255,255,255,.4)), url(${p.capaUrl}) center/cover`
+                                : "linear-gradient(90deg, #fff 30%, #cfe3f6)"
+                              : "linear-gradient(180deg, #eef5fc, #fff)",
+                        }}
+                      />
+                      <b className="block text-sm">{t}</b>
+                      <span className="text-xs text-muted">{d}</span>
+                    </button>
+                  ))}
+                </div>
+                {p.topoEstilo === "capa" && (
+                  <div className="mt-3 rounded-2xl bg-soft/60 p-3">
+                    <FotoUpload label="Imagem de capa (paisagem, ex.: fachada ou flores)" maxW={1600} value={p.capaUrl} onChange={(u) => upd({ capaUrl: u })} />
+                    {!p.capaUrl && <p className="mt-2 text-xs text-muted">Sem imagem, a página usa o topo só com a logo.</p>}
+                  </div>
+                )}
+              </div>
               <Field label="Título da página"><Input value={p.titulo} onChange={(e) => upd({ titulo: e.target.value })} /></Field>
               <Field label="Subtítulo"><Textarea rows={2} value={p.subtitulo} onChange={(e) => upd({ subtitulo: e.target.value })} /></Field>
               <Field label="Formas de pagamento oferecidas (separe por vírgula)">

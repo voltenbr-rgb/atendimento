@@ -124,6 +124,8 @@ export const coroas = sqliteTable("coroas", {
   quantidade: integer("quantidade").notNull().default(0),
   descontoPct: real("desconto_pct").notNull().default(0),
   ativo: integer("ativo", { mode: "boolean" }).notNull().default(true),
+  /** Foto do modelo (opcional) — referência /api/files/... */
+  fotoUrl: text("foto_url").notNull().default(""),
 });
 
 /** Configuração da página pública (Instagram / bio) */
@@ -139,4 +141,8 @@ export const paginaPublica = sqliteTable("pagina_publica", {
   mensagens: text("mensagens", { mode: "json" }).$type<string[]>().notNull().default([]),
   pagamentos: text("pagamentos", { mode: "json" }).$type<string[]>().notNull().default([]),
   ativa: integer("ativa", { mode: "boolean" }).notNull().default(true),
+  /** Imagem de capa do topo (opcional) */
+  capaUrl: text("capa_url").notNull().default(""),
+  /** "logo" = só a logo pequena | "capa" = capa com degradê no topo */
+  topoEstilo: text("topo_estilo").notNull().default("logo"),
 });

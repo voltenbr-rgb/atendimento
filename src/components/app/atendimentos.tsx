@@ -414,6 +414,29 @@ function Centro({
   if (docAtivo === "placa") for (const k of ["nota_familia", "nota_extra", "nota_frase_final"]) ocultos.add(k);
   if (docAtivo === "nota") ocultos.add("placa_frase");
 
+  const [tamFolha, setTamFolha] = useState<"P" | "M" | "G">("M");
+  useEffect(() => {
+    try {
+      const t = localStorage.getItem("arca_tam_folha");
+      if (t === "P" || t === "M" || t === "G") setTamFolha(t);
+    } catch {
+      /* sem armazenamento */
+    }
+  }, []);
+  const escolherTam = (t: "P" | "M" | "G") => {
+    setTamFolha(t);
+    try {
+      localStorage.setItem("arca_tam_folha", t);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+  const colunas = {
+    P: "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
+    M: "@3xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]",
+    G: "@3xl:grid-cols-[minmax(0,0.55fr)_minmax(0,1.45fr)]",
+  }[tamFolha];
+
   const titulo = atual.id ? `Atendimento Nº ${String(atual.numero ?? "").padStart(4, "0")}` : "Novo atendimento";
 
   return (
@@ -467,7 +490,7 @@ function Centro({
           </div>
         )}
 
-        <div className="mt-4 grid items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className={`mt-4 grid items-start gap-5 ${colunas}`}>
           {/* Campos */}
           <div className="grid gap-5">
             {grupos.map((g) => (
@@ -487,9 +510,23 @@ function Centro({
 
           {/* Folha em tempo real */}
           <div className="@3xl:sticky @3xl:top-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-muted">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
               <span>Prévia em tempo real</span>
-              <button onClick={onAmpliar} className="text-accent-strong hover:underline">Ampliar</button>
+              <span className="flex items-center gap-2">
+                <span className="hidden items-center gap-0.5 rounded-full bg-soft p-0.5 @3xl:flex" title="Tamanho da folha">
+                  {(["P", "M", "G"] as const).map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => escolherTam(t)}
+                      className={`h-6 w-7 rounded-full text-[11px] font-semibold transition ${tamFolha === t ? "bg-nav text-nav-ink" : "hover:text-ink"}`}
+                      aria-label={`Folha ${t === "P" ? "pequena" : t === "M" ? "média" : "grande"}`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </span>
+                <button onClick={onAmpliar} className="text-accent-strong hover:underline">Ampliar</button>
+              </span>
             </div>
             <FolhaPreview doc={docAtivo} dados={dados} empresa={empresa} numero={atual.numero} className="p-2" />
           </div>

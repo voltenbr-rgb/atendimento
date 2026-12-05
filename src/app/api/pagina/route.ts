@@ -4,6 +4,7 @@ import { coroas, paginaPublica } from "@/db/schema";
 import type { Plano } from "@/db/schema";
 import { HttpError, handle, num, readJson, requireLoja, requireUser, str } from "@/lib/auth";
 import { MENSAGENS_PADRAO, PAGAMENTOS_PADRAO, PLANOS_PADRAO } from "@/lib/defaults";
+import { removerArquivo } from "@/lib/files";
 import { asc } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,11 @@ export const PUT = handle(async (req: Request) => {
   if (mensagens.length < 1) throw new HttpError(400, "Mantenha ao menos uma mensagem pronta.");
   const pagamentos = (Array.isArray(b.pagamentos) ? b.pagamentos : []).slice(0, 10).map((m: unknown) => str(m, 40)).filter(Boolean);
 
+  const [atual] = await db.select({ capaUrl: paginaPublica.capaUrl }).from(paginaPublica).where(eq(paginaPublica.lojaId, lojaId)).limit(1);
+  const capaIn = str(b.capaUrl, 120);
+  const capaUrl = capaIn.startsWith("/api/files/") ? capaIn : "";
+  if (atual?.capaUrl && atual.capaUrl !== capaUrl) await removerArquivo(atual.capaUrl);
+
   await db
     .update(paginaPublica)
     .set({
@@ -52,6 +58,8 @@ export const PUT = handle(async (req: Request) => {
       whatsappCoroas: str(b.whatsappCoroas, 30),
       whatsappPlanos: str(b.whatsappPlanos, 30),
       ativa: b.ativa !== false,
+      capaUrl: capaUrl,
+      topoEstilo: b.topoEstilo === "capa" && capaUrl ? "capa" : "logo",
       planos,
       mensagens,
       pagamentos: pagamentos.length ? pagamentos : PAGAMENTOS_PADRAO,

@@ -29,8 +29,10 @@ export default async function PaginaPublica({ params }: { params: Promise<{ slug
         planos: pagina.planos,
         mensagens: pagina.mensagens,
         pagamentos: pagina.pagamentos,
+        capaUrl: pagina.capaUrl,
+        topoEstilo: pagina.topoEstilo,
       }}
-      coroas={d.coroas.map((c) => ({ id: c.id, tamanho: c.tamanho, valor: c.valor, quantidade: c.quantidade, descontoPct: c.descontoPct, ativo: c.ativo }))}
+      coroas={d.coroas.map((c) => ({ id: c.id, tamanho: c.tamanho, valor: c.valor, quantidade: c.quantidade, descontoPct: c.descontoPct, ativo: c.ativo, fotoUrl: c.fotoUrl }))}
     />
   );
 }
