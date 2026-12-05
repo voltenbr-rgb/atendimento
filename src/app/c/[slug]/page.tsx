@@ -21,7 +21,7 @@ export default async function ConsultaPage({ params }: { params: Promise<{ slug:
     <ConsultaAtendente
       loja={d.loja}
       urnas={d.urnas.map((u) => ({ id: u.id, nome: u.nome, valor: u.valor, descricao: u.descricao, fotoUrl: u.fotoUrl, quantidade: u.quantidade, descontoPct: u.descontoPct }))}
-      coroas={d.coroas.map((c) => ({ id: c.id, tamanho: c.tamanho, valor: c.valor, quantidade: c.quantidade, descontoPct: c.descontoPct, ativo: c.ativo }))}
+      coroas={d.coroas.map((c) => ({ id: c.id, tamanho: c.tamanho, valor: c.valor, quantidade: c.quantidade, descontoPct: c.descontoPct, ativo: c.ativo, tipo: c.tipo }))}
     />
   );
 }

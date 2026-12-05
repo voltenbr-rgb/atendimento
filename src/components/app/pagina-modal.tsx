@@ -2,7 +2,7 @@
 /** Modal "Link da Página": configura a página pública (coroas, WhatsApp, planos, mensagens). */
 import { useEffect, useState } from "react";
 import { Btn, Field, Icon, Input, Modal, Spinner, Switch, Textarea, useToast } from "@/components/ui";
-import { CoroasEditor, copiar } from "@/components/app/estoque";
+import { CoroasPainel, copiar } from "@/components/app/estoque";
 import { FotoUpload } from "@/components/app/foto-upload";
 import type { Coroa, Loja } from "@/components/app/types";
 import { api } from "@/lib/client";
@@ -110,7 +110,7 @@ export function PaginaModal({ loja, onClose }: { loja: Loja; onClose: () => void
               </Field>
               <div>
                 <p className="mb-2 text-sm font-semibold">Tamanhos, preços e disponibilidade</p>
-                <CoroasEditor lojaId={loja.id} inicial={coroas} onSaved={setCoroas} />
+                <CoroasPainel lojaId={loja.id} coroas={coroas} onSaved={setCoroas} />
               </div>
             </div>
           )}

@@ -21,8 +21,11 @@ export const PUT = handle(async (req: Request) => {
   const lojaId = num(b.lojaId);
   await requireLoja(ctx, lojaId, "estoque");
   const lista = (Array.isArray(b.coroas) ? (b.coroas as CoroaIn[]) : []).slice(0, 20);
+  // Cada tipo (artificial / natural) é salvo separadamente, sem mexer no outro.
+  const tipo = b.tipo === "natural" ? "natural" : "artificial";
+  const doTipo = and(eq(coroas.lojaId, lojaId), eq(coroas.tipo, tipo));
 
-  const existentes = await db.select({ id: coroas.id, fotoUrl: coroas.fotoUrl }).from(coroas).where(eq(coroas.lojaId, lojaId));
+  const existentes = await db.select({ id: coroas.id, fotoUrl: coroas.fotoUrl }).from(coroas).where(doTipo);
   const idsValidos = new Set(existentes.map((e) => e.id));
   const fotoAntiga = new Map(existentes.map((e) => [e.id, e.fotoUrl]));
   const mantidos: number[] = [];
@@ -37,6 +40,7 @@ export const PUT = handle(async (req: Request) => {
       ativo: c.ativo !== false,
       descontoPct: Math.min(100, Math.max(0, num(c.descontoPct))),
       fotoUrl: foto(c.fotoUrl),
+      tipo,
     };
     if (c.id && idsValidos.has(c.id)) {
       const antiga = fotoAntiga.get(c.id);
@@ -51,7 +55,7 @@ export const PUT = handle(async (req: Request) => {
   for (const e of existentes) if (!mantidos.includes(e.id)) await removerArquivo(e.fotoUrl);
   await db
     .delete(coroas)
-    .where(mantidos.length ? and(eq(coroas.lojaId, lojaId), notInArray(coroas.id, mantidos)) : eq(coroas.lojaId, lojaId));
+    .where(mantidos.length ? and(doTipo, notInArray(coroas.id, mantidos)) : doTipo);
   const rows = await db.select().from(coroas).where(eq(coroas.lojaId, lojaId)).orderBy(asc(coroas.valor));
   return Response.json({ coroas: rows });
 });

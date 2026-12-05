@@ -104,8 +104,8 @@ export function ItensTabela({
               coroas
                 .filter((c) => c.ativo)
                 .map((c) => (
-                  <button key={c.id ?? c.tamanho} type="button" onClick={() => add({ descricao: `Coroa de flores ${c.tamanho}`, qtd: 1, valor: comDesconto(c.valor, c.descontoPct) })} className="rounded-full border border-line bg-card px-3 py-1.5 text-xs hover:border-accent-strong">
-                    {c.tamanho} · <b>{brl(comDesconto(c.valor, c.descontoPct))}</b>
+                  <button key={c.id ?? c.tamanho} type="button" onClick={() => add({ descricao: `Coroa ${c.tipo === "natural" ? "natural" : "artificial"} ${c.tamanho}`, qtd: 1, valor: comDesconto(c.valor, c.descontoPct) })} className="rounded-full border border-line bg-card px-3 py-1.5 text-xs hover:border-accent-strong">
+                    {c.tipo === "natural" ? "Natural" : "Artificial"} {c.tamanho} · <b>{brl(comDesconto(c.valor, c.descontoPct))}</b>
                   </button>
                 ))
             ) : (

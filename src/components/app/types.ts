@@ -53,6 +53,7 @@ export type Coroa = {
   descontoPct: number;
   ativo: boolean;
   fotoUrl?: string;
+  tipo?: "artificial" | "natural" | string;
 };
 
 export type ViewProps = { loja: Loja; me: Me; refreshMe: () => Promise<void> };

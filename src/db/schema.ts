@@ -126,6 +126,8 @@ export const coroas = sqliteTable("coroas", {
   ativo: integer("ativo", { mode: "boolean" }).notNull().default(true),
   /** Foto do modelo (opcional) — referência /api/files/... */
   fotoUrl: text("foto_url").notNull().default(""),
+  /** artificial | natural */
+  tipo: text("tipo").notNull().default("artificial"),
 });
 
 /** Configuração da página pública (Instagram / bio) */

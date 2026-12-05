@@ -3,11 +3,11 @@
  * Personalização da Nota de Falecimento (e símbolo da Placa):
  * layout, fundo, enfeite, símbolo e foto do(a) falecido(a) com recorte em modal.
  */
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { Btn, Icon, Modal, useToast } from "@/components/ui";
+import { useRef, useState, type ReactNode } from "react";
+import { Btn, Icon, useToast } from "@/components/ui";
 import { NOTA_ENFEITES, NOTA_FUNDOS, SIMBOLOS } from "@/components/documents";
 import { VARIANTES_NOTA } from "@/components/docs-ui";
-import { enviarImagem } from "@/lib/client";
+import { RecorteFoto } from "@/components/app/recorte-foto";
 
 type Campos = Record<string, string>;
 
@@ -41,6 +41,7 @@ export function SimboloPicker({ campos, set }: { campos: Campos; set: (k: string
 }
 
 export function NotaDesigner({ campos, set }: { campos: Campos; set: (k: string, v: string) => void }) {
+  const toast = useToast();
   const [crop, setCrop] = useState<File | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const variante = campos.nota_variante || "1";
@@ -141,134 +142,15 @@ export function NotaDesigner({ campos, set }: { campos: Campos; set: (k: string,
         <RecorteFoto
           file={crop}
           redonda={forma === "circulo"}
+          larguraFinal={600}
           onClose={() => setCrop(null)}
           onPronto={(url) => {
             set("falecido_foto", url);
             setCrop(null);
+            toast("Foto aplicada na nota");
           }}
         />
       )}
     </div>
-  );
-}
-
-/** Modal de enquadramento: arrastar para posicionar e controle de zoom. Envia só o recorte final. */
-function RecorteFoto({ file, redonda, onClose, onPronto }: { file: File; redonda: boolean; onClose: () => void; onPronto: (url: string) => void }) {
-  const toast = useToast();
-  const S = 280; // tamanho da área de recorte na tela (px)
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-  const [enviando, setEnviando] = useState(false);
-  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    const i = new Image();
-    i.onload = () => setImg(i);
-    i.onerror = () => {
-      toast("Não foi possível abrir esta imagem", "erro");
-      onClose();
-    };
-    i.src = url;
-    return () => URL.revokeObjectURL(url);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file]);
-
-  const base = img ? Math.max(S / img.naturalWidth, S / img.naturalHeight) : 1;
-  const dw = img ? img.naturalWidth * base * zoom : S;
-  const dh = img ? img.naturalHeight * base * zoom : S;
-  const limitar = (x: number, y: number) => ({ x: Math.min(0, Math.max(S - dw, x)), y: Math.min(0, Math.max(S - dh, y)) });
-
-  // Centraliza ao abrir e mantém dentro da área ao mudar o zoom.
-  useEffect(() => {
-    if (!img) return;
-    setPos((p) => (p.x === 0 && p.y === 0 && zoom === 1 ? { x: (S - dw) / 2, y: (S - dh) / 2 } : limitar(p.x, p.y)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [img, zoom]);
-
-  const down = (e: RPointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { px: e.clientX, py: e.clientY, x: pos.x, y: pos.y };
-  };
-  const move = (e: RPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    setPos(limitar(d.x + e.clientX - d.px, d.y + e.clientY - d.py));
-  };
-  const up = () => {
-    drag.current = null;
-  };
-
-  async function confirmar() {
-    if (!img) return;
-    setEnviando(true);
-    try {
-      const O = 600;
-      const f = O / S;
-      const c = document.createElement("canvas");
-      c.width = O;
-      c.height = O;
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, O, O);
-      ctx.drawImage(img, pos.x * f, pos.y * f, dw * f, dh * f);
-      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
-      if (!blob) throw new Error("Falha ao recortar a imagem");
-      const url = await enviarImagem(new File([blob], "foto.jpg", { type: "image/jpeg" }), 600);
-      toast("Foto aplicada na nota");
-      onPronto(url);
-    } catch (e) {
-      toast((e as Error).message, "erro");
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      size="sm"
-      title="Enquadrar foto"
-      footer={
-        <>
-          <Btn onClick={onClose}>Cancelar</Btn>
-          <Btn variant="primary" loading={enviando} disabled={!img} onClick={confirmar}>
-            <Icon name="check" className="h-4 w-4" /> Usar esta foto
-          </Btn>
-        </>
-      }
-    >
-      <div className="grid justify-items-center gap-4">
-        <div
-          className="relative touch-none select-none overflow-hidden rounded-2xl bg-soft"
-          style={{ width: S, height: S, cursor: "grab" }}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-        >
-          {img && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={img.src} alt="" draggable={false} style={{ position: "absolute", left: pos.x, top: pos.y, width: dw, height: dh, maxWidth: "none" }} />
-          )}
-          {/* Máscara mostrando a área que vai para a nota */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              borderRadius: redonda ? "50%" : 18,
-              boxShadow: "0 0 0 9999px rgba(6,16,28,0.55)",
-              outline: "2px solid rgba(255,255,255,0.9)",
-            }}
-          />
-        </div>
-        <label className="flex w-full max-w-[280px] items-center gap-3 text-xs text-muted">
-          <span>Zoom</span>
-          <input type="range" min={1} max={3} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="flex-1 accent-[var(--accent-strong)]" />
-        </label>
-        <p className="text-center text-xs text-muted">Arraste a foto para posicionar o rosto no centro.</p>
-      </div>
-    </Modal>
   );
 }

@@ -9,7 +9,7 @@ import { Badge, Icon, Modal, ThemeToggle } from "@/components/ui";
 import { brl, comDesconto, fmtTel, waLink } from "@/lib/client";
 
 type Plano = { nome: string; descricao: string; preco: string; itens: string[] };
-type Coroa = { id: number; tamanho: string; valor: number; quantidade: number; descontoPct: number; ativo: boolean; fotoUrl?: string };
+type Coroa = { id: number; tamanho: string; valor: number; quantidade: number; descontoPct: number; ativo: boolean; fotoUrl?: string; tipo?: string };
 type Urna = { id: number; nome: string; valor: number; descricao: string; fotoUrl: string; quantidade: number; descontoPct: number };
 type Loja = { nome: string; logoUrl: string; telefone: string; endereco: string; cidade: string };
 type Pagina = { titulo: string; subtitulo: string; whatsappCoroas: string; whatsappPlanos: string; planos: Plano[]; mensagens: string[]; pagamentos: string[]; capaUrl?: string; topoEstilo?: string };
@@ -91,6 +91,10 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
   const disponiveis = lista.filter((c) => c.ativo);
   const aPartir = disponiveis.length ? Math.min(...disponiveis.map((c) => comDesconto(c.valor, c.descontoPct))) : 0;
   const [abertas, setAbertas] = useState(false);
+  const temNatural = lista.some((c) => c.tipo === "natural");
+  const temArtificial = lista.some((c) => c.tipo !== "natural");
+  const [filtro, setFiltro] = useState<"todas" | "natural" | "artificial">("todas");
+  const visiveis = filtro === "todas" ? lista : lista.filter((c) => (c.tipo === "natural" ? "natural" : "artificial") === filtro);
   const capa = pagina.topoEstilo === "capa" && pagina.capaUrl ? pagina.capaUrl : "";
   const planos = pagina.planos.filter((p) => p.nome.trim());
   const sugestoes = pagina.mensagens.filter((m) => m.trim());
@@ -265,13 +269,27 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
 
           <div className={`grid transition-all duration-500 ease-out ${abertas ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
             <div className="overflow-hidden" inert={!abertas}>
+              {temNatural && temArtificial && (
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {([["todas", "Todas"], ["natural", "Flores naturais"], ["artificial", "Flores artificiais"]] as const).map(([k, t]) => (
+                    <button
+                      key={k}
+                      onClick={() => setFiltro(k)}
+                      className={`rounded-full px-4 py-2 text-sm transition ${filtro === k ? "bg-nav font-semibold text-nav-ink" : "border border-line bg-white text-muted hover:text-ink dark:bg-card"}`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
               {lista.length === 0 ? (
                 <p className="mt-4 rounded-3xl bg-soft p-8 text-center text-sm text-muted">Nenhuma coroa cadastrada no momento. Fale com a equipe pelo WhatsApp.</p>
               ) : (
                 <div className="grid gap-4 px-0.5 pb-2 pt-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {lista.map((c, i) => {
+                  {visiveis.map((c, i) => {
+                    const natural = c.tipo === "natural";
                     const ativa = c.ativo;
-                    const estoque = c.quantidade > 0;
+                    const estoque = natural || c.quantidade > 0;
                     return (
                       <button
                         key={c.id}
@@ -299,10 +317,11 @@ export function PublicaCliente({ loja, pagina, coroas }: { loja: Loja; pagina: P
                               !ativa ? "bg-ink/70 text-white" : estoque ? "bg-white/90 text-ok" : "bg-white/90 text-muted"
                             }`}
                           >
-                            {!ativa ? "Indisponível no momento" : estoque ? "● Disponível" : "Sob consulta"}
+                            {!ativa ? "Indisponível no momento" : natural ? "● Sob encomenda" : estoque ? "● Disponível" : "Sob consulta"}
                           </span>
                         </div>
                         <div className="flex flex-1 flex-col p-5">
+                          <span className={`text-[11px] font-semibold uppercase tracking-wider ${natural ? "text-[#3a7049]" : "text-accent-strong"}`}>{natural ? "Flores naturais" : "Flores artificiais"}</span>
                           <h3 className={`text-lg font-semibold ${ativa ? "" : "text-muted"}`}>Coroa {c.tamanho}</h3>
                           <p className={`mt-1 text-2xl font-semibold ${ativa ? "" : "text-muted"}`}>
                             {brl(comDesconto(c.valor, c.descontoPct))}
@@ -505,7 +524,7 @@ function PedidoCoroa({ coroa, pagina, zap, mensagemInicial = "", onClose }: { co
     const texto = [
       "Olá! Gostaria de encomendar uma coroa de flores.",
       "",
-      `🌸 Coroa: ${coroa.tamanho} — ${preco}`,
+      `🌸 Coroa ${coroa.tipo === "natural" ? "de flores naturais" : "de flores artificiais"}: ${coroa.tamanho} — ${preco}`,
       `🕊️ Em homenagem a: ${falecido.trim()}`,
       mensagem.trim() ? `✉️ Mensagem da faixa: "${mensagem.trim()}"` : "",
       assinatura.trim() ? `✍️ Assinado por: ${assinatura.trim()}` : "",
@@ -516,7 +535,7 @@ function PedidoCoroa({ coroa, pagina, zap, mensagemInicial = "", onClose }: { co
       .filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""))
       .join("\n");
     return waLink(zap, texto);
-  }, [coroa.tamanho, preco, falecido, mensagem, assinatura, pagamento, zap]);
+  }, [coroa.tamanho, coroa.tipo, preco, falecido, mensagem, assinatura, pagamento, zap]);
 
   const passos = ["Homenagem", "Mensagem", "Enviar"];
   const podeAvancar = passo !== 0 || falecido.trim().length >= 2;
@@ -581,7 +600,7 @@ function PedidoCoroa({ coroa, pagina, zap, mensagemInicial = "", onClose }: { co
             </span>
             <span className="text-sm">
               <b className="block">Coroa {coroa.tamanho}</b>
-              <span className="text-muted">{preco} · faixa personalizada</span>
+              <span className="text-muted">{coroa.tipo === "natural" ? "Flores naturais" : "Flores artificiais"} · {preco} · faixa personalizada</span>
             </span>
           </div>
           <label className="grid gap-1.5">
@@ -638,7 +657,7 @@ function PedidoCoroa({ coroa, pagina, zap, mensagemInicial = "", onClose }: { co
           <div className="rounded-3xl bg-soft/70 p-4 text-sm">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Resumo do pedido</p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
-              <dt className="text-muted">Coroa</dt><dd className="font-medium">{coroa.tamanho} — {preco}</dd>
+              <dt className="text-muted">Coroa</dt><dd className="font-medium">{coroa.tamanho} ({coroa.tipo === "natural" ? "natural" : "artificial"}) — {preco}</dd>
               <dt className="text-muted">Homenagem</dt><dd className="font-medium">{falecido}</dd>
               {mensagem.trim() && (<><dt className="text-muted">Faixa</dt><dd className="italic">“{mensagem.trim()}”</dd></>)}
               {assinatura.trim() && (<><dt className="text-muted">De</dt><dd>{assinatura}</dd></>)}
@@ -664,13 +683,18 @@ export function ConsultaAtendente({ loja, urnas, coroas }: { loja: Loja; urnas: 
       <Topo loja={loja} titulo={`Consulta rápida — ${loja.nome}`} subtitulo="Valores, fotos e disponibilidade (uso interno dos atendentes)" />
 
       <section className="mt-4 rounded-[28px] bg-card p-4">
-        <h2 className="mb-3 px-1 font-semibold">Coroas artificiais</h2>
+        <h2 className="mb-3 px-1 font-semibold">Coroas de flores</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {coroas.filter((c) => c.ativo).map((c) => (
             <div key={c.id} className="rounded-2xl bg-bg/60 p-3">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">{c.tipo === "natural" ? "Natural" : "Artificial"}</span>
               <b className="block text-sm">{c.tamanho}</b>
               <span className="block text-sm">{brl(comDesconto(c.valor, c.descontoPct))}</span>
-              <Badge tone={c.quantidade > 0 ? "ok" : "danger"}>{c.quantidade > 0 ? `${c.quantidade} disponível(is)` : "Esgotada"}</Badge>
+              {c.tipo === "natural" ? (
+                <Badge tone="ok">Sob encomenda</Badge>
+              ) : (
+                <Badge tone={c.quantidade > 0 ? "ok" : "danger"}>{c.quantidade > 0 ? `${c.quantidade} disponível(is)` : "Esgotada"}</Badge>
+              )}
             </div>
           ))}
           {coroas.filter((c) => c.ativo).length === 0 && <p className="text-sm text-muted">Sem coroas cadastradas.</p>}
@@ -685,10 +709,10 @@ export function ConsultaAtendente({ loja, urnas, coroas }: { loja: Loja; urnas: 
       <div className="grid gap-3 sm:grid-cols-2">
         {filtradas.map((u) => (
           <button key={u.id} onClick={() => setAberta(u)} className="overflow-hidden rounded-[28px] bg-card text-left transition active:scale-[0.99]">
-            <div className="relative aspect-[4/3] bg-soft">
+            <div className="relative aspect-[4/5] bg-white">
               {u.fotoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={u.fotoUrl} alt={u.nome} className="h-full w-full object-cover" loading="lazy" />
+                <img src={u.fotoUrl} alt={u.nome} className="h-full w-full object-contain" loading="lazy" />
               ) : (
                 <div className="grid h-full place-items-center text-muted"><Icon name="box" className="h-10 w-10" /></div>
               )}
@@ -715,7 +739,7 @@ export function ConsultaAtendente({ loja, urnas, coroas }: { loja: Loja; urnas: 
           <div className="grid gap-4">
             {aberta.fotoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={aberta.fotoUrl} alt={aberta.nome} className="w-full rounded-3xl object-cover" />
+              <img src={aberta.fotoUrl} alt={aberta.nome} className="mx-auto max-h-[60vh] w-auto rounded-3xl object-contain" />
             )}
             <div className="flex items-center justify-between">
               <p className="text-2xl font-semibold">
