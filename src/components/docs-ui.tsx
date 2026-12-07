@@ -9,7 +9,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Btn, Field, Icon, Input, Modal, Select, Textarea } from "@/components/ui";
-import { DocumentSheet, EdicaoFolhaProvider, type EdicaoFolha, type Empresa } from "@/components/documents";
+import { DocumentSheet, EdicaoFolhaProvider, useModeloDoc, type EdicaoFolha, type Empresa } from "@/components/documents";
+import { defDeModelo, type Modelo } from "@/lib/modelos";
 import { DOCS, FIELD_MAP, type AtendimentoDados, type DocKey } from "@/lib/fields";
 
 export type Job = { mode: "print" | "pdf"; keys: DocKey[]; id: number };
@@ -123,6 +124,7 @@ export function FolhaPreview({
   numero,
   className = "",
   editavel,
+  modelo,
 }: {
   doc: DocKey;
   dados: AtendimentoDados;
@@ -131,13 +133,17 @@ export function FolhaPreview({
   className?: string;
   /** Quando informado, os campos da folha ficam clicáveis para preencher. */
   editavel?: EdicaoFolha;
+  /** Modelo em edição (prévia antes de salvar). */
+  modelo?: Modelo;
 }) {
   const def = DOCS.find((d) => d.key === doc);
+  const doContexto = useModeloDoc(doc);
+  const m = modelo ?? doContexto;
   const boxRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
   const [h, setH] = useState(1123);
-  const wpx = (def?.landscape ? 297 : 210) * MM;
+  const wpx = ((m ? m.landscape : def?.landscape) ? 297 : 210) * MM;
 
   useLayoutEffect(() => {
     const calc = () => {
@@ -157,10 +163,10 @@ export function FolhaPreview({
         <div ref={sheetRef} style={{ width: wpx, transform: `scale(${scale})`, transformOrigin: "top left" }}>
           {editavel ? (
             <EdicaoFolhaProvider value={editavel}>
-              <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+              <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} modelo={modelo} />
             </EdicaoFolhaProvider>
           ) : (
-            <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+            <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} modelo={modelo} />
           )}
         </div>
       </div>
@@ -188,7 +194,9 @@ export function DocModal({
   onPrint: (k: DocKey) => void;
   onPdf: (k: DocKey) => void;
 }) {
-  const def = DOCS.find((d) => d.key === doc);
+  const original = DOCS.find((d) => d.key === doc);
+  const pers = useModeloDoc(doc);
+  const def = pers ? defDeModelo(pers, original) : original;
   const land = !!def?.landscape;
 
   if (!doc || !def) return null;

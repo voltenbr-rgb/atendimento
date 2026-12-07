@@ -6,6 +6,7 @@
  */
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { DOCS, GRUPOS, parseMoney, resolver, totalItens, type AtendimentoDados, type DocKey, type FieldDef } from "@/lib/fields";
+import { defDeModelo, type Bloco, type CampoExtra, type Modelo } from "@/lib/modelos";
 import { brl, fmtData, fmtExtenso, fmtHora, fmtTel } from "@/lib/client";
 
 export type Empresa = {
@@ -153,8 +154,26 @@ export const EdicaoFolhaProvider = EdicaoCtx.Provider;
 
 const DEF_CAMPO = new Map<string, FieldDef>(GRUPOS.flatMap((g) => g.fields).map((f) => [f.key, f]));
 
+/** Modelos personalizados da unidade (chave do documento → modelo). */
+const ModelosCtx = createContext<Map<string, Modelo> | null>(null);
+export const ModelosProvider = ModelosCtx.Provider;
+/** Modelo personalizado (se houver) do documento, vindo do contexto. */
+export function useModeloDoc(doc: string | null | undefined): Modelo | undefined {
+  const mapa = useContext(ModelosCtx);
+  return doc ? mapa?.get(doc) : undefined;
+}
+/** Campos extras do modelo em uso (para saber rótulo e tipo ao editar na folha). */
+const ExtrasCtx = createContext<Map<string, CampoExtra>>(new Map());
+
+function defCampo(k: string, extras: Map<string, CampoExtra>): FieldDef | undefined {
+  const d = DEF_CAMPO.get(k);
+  if (d) return d;
+  const x = extras.get(k);
+  return x ? { key: x.chave, label: x.rotulo, type: x.tipo } : undefined;
+}
+
 function CampoNaFolha({ k, ed, foco, onFim }: { k: string; ed: EdicaoFolha; foco: boolean; onFim: () => void }) {
-  const def = DEF_CAMPO.get(k);
+  const def = defCampo(k, useContext(ExtrasCtx));
   const valor = ed.get(k);
   const comum = {
     autoFocus: foco,
@@ -723,10 +742,177 @@ function DocNota({ v, e }: { v: V; e: Empresa }) {
 }
 
 /* ---------- Folha ---------- */
-export function DocumentSheet({ doc, dados, empresa, numero }: Props) {
+/* ---------- Documento montado por blocos (modelos personalizados) ---------- */
+function formatar(k: string, v: V, extras: Map<string, CampoExtra>): string {
+  const val = v[k] ?? "";
+  if (!val) return "";
+  const t = defCampo(k, extras)?.type;
+  if (t === "date") return fmtData(val);
+  if (t === "time") return fmtHora(val);
+  if (t === "tel") return fmtTel(val);
+  return val;
+}
+
+function valorItem(chave: string, v: V, extras: Map<string, CampoExtra>): string {
+  const ks = chave.split("+");
+  if (ks.length === 2 && defCampo(ks[0], extras)?.type === "date") return dh(v[ks[0]], v[ks[1]]);
+  return ks.map((k) => formatar(k, v, extras)).filter(Boolean).join(" ");
+}
+
+/** Texto com {campo} trocado pelo valor (em negrito) ou por uma linha para preencher à mão. */
+function TextoComCampos({ texto, v, e, numero, extras }: { texto: string; v: V; e: Empresa; numero?: number; extras: Map<string, CampoExtra> }) {
+  const especiais: Record<string, string> = {
+    empresa_nome: e.nomeFantasia || e.nome,
+    empresa_razao: e.razaoSocial,
+    empresa_cnpj: e.cnpj,
+    empresa_cidade: e.cidade,
+    empresa_endereco: e.endereco,
+    empresa_telefone: fmtTel(e.telefone),
+    numero: numero ? String(numero).padStart(4, "0") : "",
+    data_extenso: fmtExtenso(v.data),
+  };
+  const partes = texto.split(/(\{[a-z0-9_]+\})/g);
+  return (
+    <>
+      {partes.map((p, i) => {
+        const m = /^\{([a-z0-9_]+)\}$/.exec(p);
+        if (!m) return <span key={i}>{p}</span>;
+        const k = m[1];
+        const val = k in especiais ? especiais[k] : formatar(k, v, extras);
+        return <b key={i}>{val || "________________"}</b>;
+      })}
+    </>
+  );
+}
+
+function BlocoFolha({ b, v, d, e, numero, extras }: { b: Bloco; v: V; d: AtendimentoDados; e: Empresa; numero?: number; extras: Map<string, CampoExtra> }) {
+  switch (b.tipo) {
+    case "cabecalho":
+      return <Head e={e} numero={numero} data={v.data} />;
+    case "titulo":
+      return (
+        <>
+          <div className="doc-title">{b.texto}</div>
+          {b.sub && <p style={{ textAlign: "center", marginTop: -8, fontSize: "9pt", color: "#555" }}>{b.sub}</p>}
+        </>
+      );
+    case "secao":
+      return <Sec>{b.texto}</Sec>;
+    case "campos":
+      return (
+        <div className={`doc-grid ${b.colunas === 3 ? "c3" : ""}`}>
+          {b.itens.map((it, i) => {
+            const ks = it.chave.split("+");
+            const larg = Math.min(it.largura, b.colunas) as 1 | 2 | 3;
+            return <F key={i} k={ks.length > 1 ? ks : ks[0]} l={it.rotulo} v={valorItem(it.chave, v, extras)} s={larg > 1 ? (larg as 2 | 3) : undefined} />;
+          })}
+        </div>
+      );
+    case "texto":
+      return (
+        <p className="doc-p" style={{ whiteSpace: "pre-wrap", textAlign: b.alinhamento === "centro" ? "center" : b.alinhamento === "direita" ? "right" : "justify" }}>
+          <TextoComCampos texto={b.texto} v={v} e={e} numero={numero} extras={extras} />
+        </p>
+      );
+    case "lista":
+      return (
+        <ul style={{ margin: "4px 0 0 18px", fontSize: "10pt", lineHeight: 1.6 }}>
+          {b.itens.filter(Boolean).map((t, i) => <li key={i}>{t}</li>)}
+        </ul>
+      );
+    case "titular":
+      return <Titular v={v} />;
+    case "falecido":
+      return <Falecido v={v} completo={b.completo} />;
+    case "cerimonia":
+      return <Cerimonia v={v} />;
+    case "itens": {
+      if (!b.valores)
+        return (
+          <table className="doc-table">
+            <thead><tr><th>Descrição</th><th className="r" style={{ width: "16mm" }}>Qtd</th></tr></thead>
+            <tbody>
+              {(d.itens.length ? d.itens : [{ descricao: v.urna_nome || "", qtd: v.urna_nome ? 1 : 0, valor: 0 }]).map((i, idx) => (
+                <tr key={idx}><td>{i.descricao || "\u00A0"}</td><td className="r">{i.qtd || ""}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        );
+      const t = totalFinal(d.itens, v);
+      const vazias = Math.max(0, 6 - d.itens.length);
+      return (
+        <>
+          <table className="doc-table" style={{ marginTop: 14 }}>
+            <thead>
+              <tr>
+                <th>Descrição</th>
+                <th className="r" style={{ width: "14mm" }}>Qtd</th>
+                <th className="r" style={{ width: "28mm" }}>Unitário</th>
+                <th className="r" style={{ width: "30mm" }}>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.itens.map((i, idx) => (
+                <tr key={idx}><td>{i.descricao}</td><td className="r">{i.qtd}</td><td className="r">{brl(i.valor)}</td><td className="r">{brl(i.qtd * i.valor)}</td></tr>
+              ))}
+              {Array.from({ length: vazias }).map((_, i) => (
+                <tr key={`v${i}`}><td>&nbsp;</td><td /><td /><td /></tr>
+              ))}
+            </tbody>
+          </table>
+          {t.desc > 0 && (
+            <div style={{ marginTop: 10, textAlign: "right", font: "10pt Arial" }}>
+              <div>Subtotal: {brl(t.bruto)}</div>
+              <div>Desconto: − {brl(t.desc)}</div>
+            </div>
+          )}
+          <div className="doc-total"><span>TOTAL</span><span>{brl(t.total)}</span></div>
+        </>
+      );
+    }
+    case "caixa":
+      return (
+        <>
+          {b.rotulo && <Sec>{b.rotulo}</Sec>}
+          <Editavel k={b.chave} style={{ minHeight: "18mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>
+            {v[b.chave]}
+          </Editavel>
+        </>
+      );
+    case "checklist":
+      return (
+        <div className="doc-check">
+          {b.itens.filter(Boolean).map((c, i) => <span key={i}>{c}</span>)}
+        </div>
+      );
+    case "local_data":
+      return <Local e={e} data={v.data} />;
+    case "assinaturas":
+      return <Assinaturas a={b.a} b={b.b} />;
+    case "espaco":
+      return <div style={{ height: `${b.altura}mm` }} />;
+  }
+}
+
+function DocModelo({ m, v, d, e, numero }: { m: Modelo; v: V; d: AtendimentoDados; e: Empresa; numero?: number }) {
+  const extras = new Map(m.camposExtras.map((c) => [c.chave, c]));
+  return (
+    <ExtrasCtx.Provider value={extras}>
+      {m.blocos.map((b) => (
+        <BlocoFolha key={b.id} b={b} v={v} d={d} e={e} numero={numero} extras={extras} />
+      ))}
+    </ExtrasCtx.Provider>
+  );
+}
+
+export function DocumentSheet({ doc, dados, empresa, numero, modelo }: Props & { modelo?: Modelo }) {
   const v = resolver(dados, doc);
-  const def = DOCS.find((x) => x.key === doc)!;
-  const body = (() => {
+  const modelos = useContext(ModelosCtx);
+  const m = modelo ?? modelos?.get(doc);
+  const original = DOCS.find((x) => x.key === doc);
+  const def = m ? defDeModelo(m, original) : original;
+  if (!def) return null;
+  const body = m ? <DocModelo m={m} v={v} d={dados} e={empresa} numero={numero} /> : (() => {
     switch (doc) {
       case "atendimento": return <DocAtendimento v={v} d={dados} e={empresa} numero={numero} />;
       case "svo": return <DocSvo v={v} e={empresa} numero={numero} />;
@@ -737,6 +923,7 @@ export function DocumentSheet({ doc, dados, empresa, numero }: Props) {
       case "ordem": return <DocOrdem v={v} d={dados} e={empresa} numero={numero} />;
       case "placa": return <DocPlaca v={v} e={empresa} />;
       case "nota": return <DocNota v={v} e={empresa} />;
+      default: return null;
     }
   })();
   return (

@@ -12,9 +12,11 @@ export type Formato = { k: string; nome: string; ratio: number };
 export const FORMATO_QUADRADO: Formato = { k: "1:1", nome: "Quadrado 1:1", ratio: 1 };
 export const FORMATO_VERTICAL: Formato = { k: "9:16", nome: "Vertical 9:16", ratio: 9 / 16 };
 
-/** Tamanho da área de recorte na tela, mantendo o formato. */
-function area(ratio: number) {
-  return ratio >= 1 ? { W: 280, H: Math.round(280 / ratio) } : { W: Math.round(400 * ratio), H: 400 };
+/** Tamanho da área de recorte, mantendo o formato e cabendo na altura da janela (com botões visíveis). */
+function area(ratio: number, alturaJanela: number) {
+  const maxH = Math.max(200, Math.min(400, alturaJanela - 330));
+  const maxW = 280;
+  return ratio >= 1 ? { W: maxW, H: Math.round(maxW / ratio) } : { W: Math.round(maxH * ratio), H: maxH };
 }
 
 export function RecorteFoto({
@@ -36,7 +38,14 @@ export function RecorteFoto({
 }) {
   const toast = useToast();
   const [formato, setFormato] = useState<Formato>(formatos[0]);
-  const { W, H } = area(formato.ratio);
+  const [alturaJanela, setAlturaJanela] = useState(800);
+  useEffect(() => {
+    const f = () => setAlturaJanela(window.innerHeight);
+    f();
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  const { W, H } = area(formato.ratio, alturaJanela);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -65,7 +74,7 @@ export function RecorteFoto({
   useEffect(() => {
     if (img) setPos({ x: (W - dw) / 2, y: (H - dh) / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [img, formato.k]);
+  }, [img, formato.k, W, H]);
   useEffect(() => {
     setPos((p) => limitar(p.x, p.y));
     // eslint-disable-next-line react-hooks/exhaustive-deps

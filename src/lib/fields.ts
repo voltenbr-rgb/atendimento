@@ -142,7 +142,9 @@ export type DocKey =
   | "orcamento"
   | "ordem"
   | "placa"
-  | "nota";
+  | "nota"
+  /** Documentos criados pela própria funerária */
+  | `doc_${string}`;
 
 export type DocDef = {
   key: DocKey;

@@ -8,12 +8,13 @@ import { EstoqueView } from "@/components/app/estoque";
 import { PaginaModal } from "@/components/app/pagina-modal";
 import { PerfilView } from "@/components/app/perfil";
 import { Tutorial, useTutorial } from "@/components/app/tutorial";
+import { ModelosView } from "@/components/app/modelos";
 import { BotaoInstalar, CartaoInstalar } from "@/components/pwa";
 import type { Me } from "@/components/app/types";
 import { Badge, Icon, Spinner, ThemeToggle } from "@/components/ui";
 import { ApiError, api, tokens } from "@/lib/client";
 
-type Tab = "atendimentos" | "estoque" | "equipe" | "perfil";
+type Tab = "atendimentos" | "documentos" | "estoque" | "equipe" | "perfil";
 
 export default function PainelPage() {
   const router = useRouter();
@@ -84,6 +85,7 @@ export default function PainelPage() {
   const sup = me.usuario.role === "supervisor";
   const tabs: [Tab, string, string][] = [
     ["atendimentos", "Atendimentos", "doc"],
+    ...(sup || p.perfil ? ([["documentos", "Documentos", "edit"]] as [Tab, string, string][]) : []),
     ["estoque", "Estoque", "box"],
     ...(sup ? ([["equipe", "Equipe", "users"]] as [Tab, string, string][]) : []),
     ...(p.perfil ? ([["perfil", "Perfil", "building"]] as [Tab, string, string][]) : []),
@@ -182,6 +184,7 @@ export default function PainelPage() {
 
       <main className="mt-4">
         {tab === "atendimentos" && <AtendimentosView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}
+        {tab === "documentos" && (sup || p.perfil) && <ModelosView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}
         {tab === "estoque" && <EstoqueView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}
         {tab === "equipe" && sup && <EquipeView me={me} refreshMe={refreshMe} />}
         {tab === "perfil" && p.perfil && <PerfilView key={loja.id} loja={loja} me={me} refreshMe={refreshMe} />}

@@ -55,6 +55,12 @@ const PASSOS: Passo[] = [
     dicas: ["“Prontos” marca só os documentos já preenchidos.", "O botão Histórico abre a lista de atendimentos salvos, com busca: guardamos os últimos 15 por 60 dias."],
   },
   {
+    icone: "edit",
+    titulo: "Extra: personalize os documentos",
+    texto: "Na aba Documentos (ou no botão “Editar modelo” do atendimento) você muda blocos de lugar, escreve textos, cria campos novos e até documentos novos.",
+    dicas: ["Nos textos, use {falecido_nome}, {titular_nome}… para puxar os dados.", "“Restaurar modelo padrão” desfaz as personalizações a qualquer momento."],
+  },
+  {
     icone: "link",
     titulo: "7. Página pública para o Instagram",
     texto: "No botão Link da Página você configura coroas, planos e as sugestões de mensagem. Copie o link e coloque na bio do Instagram.",

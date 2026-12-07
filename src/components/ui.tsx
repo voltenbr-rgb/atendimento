@@ -15,6 +15,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 
 /* ---------- Ícones simples (SVG inline) ---------- */
 export function Icon({ name, className = "h-5 w-5" }: { name: string; className?: string }) {
@@ -165,11 +166,12 @@ export function Modal({
       document.body.style.overflow = prev;
     };
   }, [open, onClose]);
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
   const w = { sm: "max-w-md", md: "max-w-2xl", lg: "max-w-4xl", xl: "max-w-6xl" }[size];
-  return (
+  // Portal no <body>: o modal nunca fica preso dentro de cartões/containers da página.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#06101c]/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`anim-in flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-[28px] border border-line bg-card shadow-2xl sm:rounded-[28px] ${w}`}>
+      <div className={`anim-in flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-line bg-card shadow-2xl sm:rounded-[28px] ${w}`}>
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <h2 className="text-base font-semibold">{title}</h2>
           <button onClick={onClose} aria-label="Fechar" className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-ink">
@@ -179,7 +181,8 @@ export function Modal({
         <div className="scroll-thin flex-1 overflow-y-auto p-5">{children}</div>
         {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

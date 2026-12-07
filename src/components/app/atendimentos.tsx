@@ -6,13 +6,15 @@
  *  - Histórico: painel lateral que abre por cima, sem ocupar espaço fixo (fila circular 15 / 60 dias)
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { EdicaoFolha } from "@/components/documents";
+import { ModelosProvider, type EdicaoFolha } from "@/components/documents";
+import { EditorModelo, useModelos } from "@/components/app/modelos";
+import { EDITAVEIS, defDeModelo, modeloEmBranco, modeloPadrao, type CampoExtra, type Modelo } from "@/lib/modelos";
 import { Btn, Field, Icon, Input, Select, Spinner, Textarea, useToast } from "@/components/ui";
 import { DocModal, DocOutput, FolhaPreview, type Job } from "@/components/docs-ui";
 import { ItensTabela } from "@/components/app/orcamento";
 import { NotaDesigner, SimboloPicker } from "@/components/app/nota-designer";
 import { toEmpresa, type Coroa, type Urna, type ViewProps } from "@/components/app/types";
-import { DOCS, GRUPOS, novoAtendimento, resolver, statusDoc, type AtendimentoDados, type DocKey, type FieldDef, type StatusDoc } from "@/lib/fields";
+import { DOCS, GRUPOS, novoAtendimento, resolver, statusDoc, type AtendimentoDados, type DocDef, type DocKey, type FieldDef, type StatusDoc } from "@/lib/fields";
 import { api, tempoRelativo } from "@/lib/client";
 
 type Item = { id: number; numero: number; titularNome: string; falecidoNome: string; createdAt: string; updatedAt: string };
@@ -36,6 +38,17 @@ export function AtendimentosView({ loja, me }: ViewProps) {
   const [urnas, setUrnas] = useState<Urna[]>([]);
   const [coroas, setCoroas] = useState<Coroa[]>([]);
   const [histAberto, setHistAberto] = useState(false);
+  const { modelos, mapa, recarregar: recarregarModelos } = useModelos(loja.id);
+  const [editarModelo, setEditarModelo] = useState<{ m: Modelo; personalizado: boolean } | null>(null);
+  const podeEditarModelos = me.usuario.role === "supervisor" || me.usuario.permissoes.perfil;
+  /** Documentos padrão (com o título personalizado, se houver) + documentos criados pela unidade. */
+  const listaDocs = useMemo<DocDef[]>(
+    () => [
+      ...DOCS.map((d) => (mapa.has(d.key) ? defDeModelo(mapa.get(d.key)!, d) : d)),
+      ...modelos.filter((m) => m.chave.startsWith("doc_")).map((m) => defDeModelo(m)),
+    ],
+    [modelos, mapa],
+  );
 
   const empresa = useMemo(() => toEmpresa(loja), [loja]);
 
@@ -144,9 +157,20 @@ export function AtendimentosView({ loja, me }: ViewProps) {
   const dados = atual?.dados;
   const status = useMemo(() => {
     const m = new Map<DocKey, StatusDoc>();
-    if (dados) for (const d of DOCS) m.set(d.key, statusDoc(dados, d));
+    if (dados) for (const d of listaDocs) m.set(d.key, statusDoc(dados, d));
     return m;
-  }, [dados]);
+  }, [dados, listaDocs]);
+
+  // Se o documento ativo deixou de existir (documento novo excluído), volta para a ficha.
+  useEffect(() => {
+    if (!listaDocs.some((d) => d.key === docAtivo)) setDocAtivo("atendimento");
+  }, [listaDocs, docAtivo]);
+
+  const abrirEditorModelo = (k: DocKey) => {
+    const salvo = mapa.get(k);
+    const base = salvo ?? modeloPadrao(k);
+    if (base) setEditarModelo({ m: base, personalizado: !!salvo });
+  };
 
   const mudar = (d: AtendimentoDados) => {
     setAtual((a) => (a ? { ...a, dados: d } : a));
@@ -157,7 +181,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
     if (!keys.length) return toast("Marque ao menos um documento na coluna da esquerda", "erro");
     setJob({ mode, keys, id: Date.now() });
   };
-  const ordemSel = DOCS.filter((d) => sel.has(d.key)).map((d) => d.key);
+  const ordemSel = listaDocs.filter((d) => sel.has(d.key)).map((d) => d.key);
   const toggle = (k: DocKey) =>
     setSel((s) => {
       const n = new Set(s);
@@ -166,9 +190,10 @@ export function AtendimentosView({ loja, me }: ViewProps) {
       return n;
     });
   const nomeArquivo = `Atendimento-${String(atual?.numero ?? 0).padStart(4, "0")}-${(dados?.campos.falecido_nome || "documentos").replace(/[^\p{L}\d]+/gu, "_")}.pdf`;
-  const prontos = DOCS.filter((d) => status.get(d.key)?.estado === "pronto").map((d) => d.key);
+  const prontos = listaDocs.filter((d) => status.get(d.key)?.estado === "pronto").map((d) => d.key);
 
   return (
+    <ModelosProvider value={mapa}>
     <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       {/* ========== Coluna esquerda: documentos ========== */}
       <aside className="anim-in min-w-0 lg:sticky lg:top-4 lg:self-start">
@@ -177,13 +202,13 @@ export function AtendimentosView({ loja, me }: ViewProps) {
             <h2 className="text-sm font-semibold">Documentos</h2>
             <div className="flex gap-2 text-[11px]">
               <button className="text-accent-strong hover:underline" onClick={() => setSel(new Set(prontos))} title="Marcar só os prontos">Prontos</button>
-              <button className="text-accent-strong hover:underline" onClick={() => setSel(sel.size === DOCS.length ? new Set() : new Set(DOCS.map((d) => d.key)))}>
-                {sel.size === DOCS.length ? "Limpar" : "Todos"}
+              <button className="text-accent-strong hover:underline" onClick={() => setSel(sel.size === listaDocs.length ? new Set() : new Set(listaDocs.map((d) => d.key)))}>
+                {sel.size === listaDocs.length ? "Limpar" : "Todos"}
               </button>
             </div>
           </div>
           <ul className="scroll-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:grid lg:overflow-visible lg:px-0 lg:pb-0">
-            {DOCS.map((d) => {
+            {listaDocs.map((d) => {
               const st = status.get(d.key);
               const ativo = docAtivo === d.key;
               return (
@@ -206,6 +231,14 @@ export function AtendimentosView({ loja, me }: ViewProps) {
               );
             })}
           </ul>
+          {podeEditarModelos && (
+            <button
+              onClick={() => setEditarModelo({ m: modeloEmBranco(), personalizado: false })}
+              className="mt-1.5 flex w-full items-center gap-2 rounded-2xl border border-dashed border-line px-3 py-2 text-left text-xs text-muted transition hover:border-accent-strong hover:text-ink"
+            >
+              <Icon name="plus" className="h-4 w-4 text-accent-strong" /> Novo documento
+            </button>
+          )}
           <div className="mt-3 grid gap-2 border-t border-line pt-3">
             <Btn size="sm" variant="primary" onClick={() => iniciar("print", ordemSel)} loading={job?.mode === "print"}>
               <Icon name="print" className="h-4 w-4" /> Imprimir marcados ({sel.size})
@@ -238,11 +271,35 @@ export function AtendimentosView({ loja, me }: ViewProps) {
             onAmpliar={() => setAmpliar(docAtivo)}
             qtdHistorico={lista?.length ?? 0}
             onHistorico={() => setHistAberto(true)}
+            defs={listaDocs}
+            extras={mapa.get(docAtivo)?.camposExtras ?? []}
+            onEditarModelo={podeEditarModelos && (EDITAVEIS.includes(docAtivo) || docAtivo.startsWith("doc_")) ? () => abrirEditorModelo(docAtivo) : undefined}
             onPrint={() => iniciar("print", [docAtivo])}
             onPdf={() => iniciar("pdf", [docAtivo])}
           />
         )}
       </section>
+
+      {editarModelo && (
+        <EditorModelo
+          lojaId={loja.id}
+          loja={loja}
+          inicial={editarModelo.m}
+          personalizado={editarModelo.personalizado}
+          dados={dados}
+          numero={atual?.numero}
+          onClose={() => setEditarModelo(null)}
+          onSalvo={(m) => {
+            setEditarModelo(null);
+            recarregarModelos();
+            setDocAtivo(m.chave as DocKey);
+          }}
+          onRemovido={() => {
+            setEditarModelo(null);
+            recarregarModelos();
+          }}
+        />
+      )}
 
       {histAberto && (
         <HistoricoGaveta
@@ -279,6 +336,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
         </>
       )}
     </div>
+    </ModelosProvider>
   );
 }
 
@@ -471,6 +529,9 @@ function Centro({
   onPdf,
   qtdHistorico,
   onHistorico,
+  defs,
+  extras,
+  onEditarModelo,
 }: {
   atual: Atual;
   dados: AtendimentoDados;
@@ -489,8 +550,11 @@ function Centro({
   onPdf: () => void;
   qtdHistorico: number;
   onHistorico: () => void;
+  defs: DocDef[];
+  extras: CampoExtra[];
+  onEditarModelo?: () => void;
 }) {
-  const def = DOCS.find((d) => d.key === docAtivo)!;
+  const def = defs.find((d) => d.key === docAtivo) ?? DOCS[0];
   const set = (k: string, v: string) => onChange({ ...dados, campos: { ...dados.campos, [k]: v } });
   const grupos = GRUPOS.filter((g) => def.grupos.includes(g.id));
   const comItens = COM_ITENS.includes(docAtivo);
@@ -574,6 +638,11 @@ function Centro({
             <p className="text-xs text-muted">{def.descricao} · {def.landscape ? "A4 paisagem" : "A4 retrato"}</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
+            {onEditarModelo && (
+              <Btn size="sm" onClick={onEditarModelo} title="Mudar blocos de lugar, textos e campos deste documento para todos os atendimentos">
+                <Icon name="edit" className="h-3.5 w-3.5" /> Editar modelo
+              </Btn>
+            )}
             <Btn size="sm" onClick={onAmpliar} title="Ver em tamanho maior e fazer ajustes só neste documento">
               <Icon name="eye" className="h-3.5 w-3.5" /> Ampliar / ajustes
             </Btn>
@@ -670,6 +739,22 @@ function Centro({
                   </section>
                 );
               })}
+              {extras.length > 0 && (
+                <section className="rounded-3xl border border-accent-strong/40 bg-bg/40 p-4">
+                  <header className="mb-3 flex items-start gap-3">
+                    <span className="grid h-10 w-10 flex-none place-items-center rounded-2xl bg-accent/50 text-accent-ink"><Icon name="plus" className="h-5 w-5" /></span>
+                    <div>
+                      <h3 className="text-sm font-semibold">Campos deste documento</h3>
+                      <p className="text-xs text-muted">Campos criados no modelo personalizado.</p>
+                    </div>
+                  </header>
+                  <div className="grid grid-cols-2 gap-3">
+                    {extras.map((x) => (
+                      <Campo key={x.chave} f={{ key: x.chave, label: x.rotulo, type: x.tipo, span: x.tipo === "textarea" ? 2 : undefined }} value={dados.campos[x.chave] ?? ""} onChange={(v) => set(x.chave, v)} />
+                    ))}
+                  </div>
+                </section>
+              )}
               {docAtivo === "placa" && (
                 <section className="rounded-3xl border border-line bg-bg/40 p-4">
                   <SimboloPicker campos={dados.campos} set={set} />

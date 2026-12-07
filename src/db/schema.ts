@@ -8,6 +8,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { AtendimentoDados } from "@/lib/fields";
+import type { Modelo } from "@/lib/modelos";
 
 /** Data/hora com padrão "agora" (gravado em milissegundos). */
 const agora = (nome: string) =>
@@ -148,3 +149,20 @@ export const paginaPublica = sqliteTable("pagina_publica", {
   /** "logo" = só a logo pequena | "capa" = capa com degradê no topo */
   topoEstilo: text("topo_estilo").notNull().default("logo"),
 });
+
+/** Modelos de documento personalizados por unidade (JSON em "dados"; ver src/lib/modelos.ts) */
+export const modelosDocumento = sqliteTable(
+  "modelos_documento",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    lojaId: integer("loja_id")
+      .notNull()
+      .references(() => lojas.id, { onDelete: "cascade" }),
+    chave: text("chave").notNull(),
+    titulo: text("titulo").notNull(),
+    dados: text("dados", { mode: "json" }).$type<Modelo>().notNull(),
+    ordem: integer("ordem").notNull().default(0),
+    updatedAt: agora("updated_at"),
+  },
+  (t) => [index("modelos_loja_idx").on(t.lojaId)],
+);
