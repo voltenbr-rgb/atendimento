@@ -1,17 +1,18 @@
 "use client";
 /**
- * Atendimentos em 3 colunas:
+ * Atendimentos:
  *  - Esquerda: documentos (status de preenchimento + seleção para imprimir/PDF)
- *  - Centro: campos do documento ativo + folha A4 em tempo real
- *  - Direita: histórico (fila circular 15 / 60 dias)
+ *  - Centro: dois modos de preencher — "Por etapas" (cartões + folha ao lado) ou "Na folha" (clicar e digitar na própria folha)
+ *  - Histórico: painel lateral que abre por cima, sem ocupar espaço fixo (fila circular 15 / 60 dias)
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { EdicaoFolha } from "@/components/documents";
 import { Btn, Field, Icon, Input, Select, Spinner, Textarea, useToast } from "@/components/ui";
 import { DocModal, DocOutput, FolhaPreview, type Job } from "@/components/docs-ui";
 import { ItensTabela } from "@/components/app/orcamento";
 import { NotaDesigner, SimboloPicker } from "@/components/app/nota-designer";
 import { toEmpresa, type Coroa, type Urna, type ViewProps } from "@/components/app/types";
-import { DOCS, GRUPOS, novoAtendimento, statusDoc, type AtendimentoDados, type DocKey, type FieldDef, type StatusDoc } from "@/lib/fields";
+import { DOCS, GRUPOS, novoAtendimento, resolver, statusDoc, type AtendimentoDados, type DocKey, type FieldDef, type StatusDoc } from "@/lib/fields";
 import { api, tempoRelativo } from "@/lib/client";
 
 type Item = { id: number; numero: number; titularNome: string; falecidoNome: string; createdAt: string; updatedAt: string };
@@ -168,7 +169,7 @@ export function AtendimentosView({ loja, me }: ViewProps) {
   const prontos = DOCS.filter((d) => status.get(d.key)?.estado === "pronto").map((d) => d.key);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_auto]">
+    <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       {/* ========== Coluna esquerda: documentos ========== */}
       <aside className="anim-in min-w-0 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-[28px] border border-line/60 bg-card p-3">
@@ -235,77 +236,32 @@ export function AtendimentosView({ loja, me }: ViewProps) {
             onSalvar={salvar}
             onNovo={novo}
             onAmpliar={() => setAmpliar(docAtivo)}
+            qtdHistorico={lista?.length ?? 0}
+            onHistorico={() => setHistAberto(true)}
             onPrint={() => iniciar("print", [docAtivo])}
             onPdf={() => iniciar("pdf", [docAtivo])}
           />
         )}
       </section>
 
-      {/* ========== Coluna direita: histórico (recolhível) ========== */}
-      <aside className={`anim-in min-w-0 lg:col-span-2 xl:sticky xl:top-4 xl:col-span-1 xl:self-start ${histAberto ? "xl:w-[280px]" : ""}`}>
-        {!histAberto ? (
-          <div className="flex items-center gap-2 rounded-[28px] border border-line/60 bg-card p-2 xl:flex-col">
-            <button
-              onClick={() => setHistAberto(true)}
-              title="Abrir histórico"
-              className="flex flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left hover:bg-soft xl:flex-none xl:flex-col xl:px-2 xl:py-3"
-            >
-              <Icon name="clock" className="h-5 w-5 flex-none text-accent-strong" />
-              <span className="text-xs font-semibold xl:[writing-mode:vertical-rl]">Histórico ({lista?.length ?? 0})</span>
-              <Icon name="chev" className="ml-auto h-4 w-4 text-muted xl:ml-0 xl:rotate-90" />
-            </button>
-            <button onClick={novo} title="Novo atendimento" className="grid h-10 w-10 flex-none place-items-center rounded-full bg-nav text-nav-ink hover:brightness-110">
-              <Icon name="plus" className="h-4 w-4" />
-            </button>
-          </div>
-        ) : (
-        <div className="rounded-[28px] border border-line/60 bg-card p-3">
-          <div className="flex items-center justify-between gap-2 px-1 pb-2">
-            <div>
-              <h2 className="text-sm font-semibold">Histórico</h2>
-              <p className="text-[11px] text-muted">{lista?.length ?? 0} de {limite} · até {dias} dias</p>
-            </div>
-            <div className="flex gap-1">
-              <Btn size="sm" variant="dark" onClick={novo}><Icon name="plus" className="h-3.5 w-3.5" /> Novo</Btn>
-              <button onClick={() => setHistAberto(false)} title="Recolher histórico" className="grid h-8 w-8 place-items-center rounded-full bg-soft text-muted hover:text-ink">
-                <Icon name="x" className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          <div className="mx-1 mb-3 h-1.5 overflow-hidden rounded-full bg-soft">
-            <div className="h-full rounded-full bg-accent-strong transition-all" style={{ width: `${Math.min(100, ((lista?.length ?? 0) / limite) * 100)}%` }} />
-          </div>
-          {!lista ? (
-            <div className="grid place-items-center py-10 text-muted"><Spinner className="h-5 w-5" /></div>
-          ) : lista.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-muted">Nenhum atendimento salvo ainda. Preencha ao lado e clique em Salvar.</p>
-          ) : (
-            <ul className="scroll-thin grid max-h-[70vh] gap-1 overflow-y-auto sm:grid-cols-2 xl:grid-cols-1">
-              {lista.map((i) => {
-                const ativo = atual?.id === i.id;
-                return (
-                  <li key={i.id} className={`group flex items-center gap-2 rounded-2xl p-2 transition ${ativo ? "bg-accent/40" : "hover:bg-soft"}`}>
-                    <button onClick={() => { abrir(i.id); setHistAberto(false); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-                      <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-soft text-xs font-bold">{String(i.numero).padStart(2, "0")}</span>
-                      <span className="min-w-0">
-                        <b className="block truncate text-[13px]">{i.falecidoNome || "Falecido(a) não informado"}</b>
-                        <span className="block truncate text-[11px] text-muted">{i.titularNome || "—"} · {tempoRelativo(i.updatedAt || i.createdAt)}</span>
-                      </span>
-                    </button>
-                    <button onClick={() => excluir(i)} title="Excluir" className="grid h-8 w-8 flex-none place-items-center rounded-full text-muted opacity-60 hover:bg-danger/10 hover:text-danger group-hover:opacity-100">
-                      <Icon name="trash" className="h-4 w-4" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="mt-3 px-1 text-[11px] leading-relaxed text-muted">
-            Guardamos os últimos {limite} atendimentos por {dias} dias. Ao salvar um novo além do limite, o mais antigo sai automaticamente.
-          </p>
-        </div>
-        )}
-      </aside>
+      {histAberto && (
+        <HistoricoGaveta
+          lista={lista}
+          limite={limite}
+          dias={dias}
+          atualId={atual?.id ?? null}
+          onClose={() => setHistAberto(false)}
+          onAbrir={(id) => {
+            setHistAberto(false);
+            abrir(id);
+          }}
+          onNovo={() => {
+            setHistAberto(false);
+            novo();
+          }}
+          onExcluir={excluir}
+        />
+      )}
 
       {dados && (
         <>
@@ -353,6 +309,95 @@ function StatusIcone({ st, escuro }: { st?: StatusDoc; escuro?: boolean }) {
   );
 }
 
+/* ---------- Histórico (painel lateral) ---------- */
+function HistoricoGaveta({
+  lista,
+  limite,
+  dias,
+  atualId,
+  onClose,
+  onAbrir,
+  onNovo,
+  onExcluir,
+}: {
+  lista: Item[] | null;
+  limite: number;
+  dias: number;
+  atualId: number | null;
+  onClose: () => void;
+  onAbrir: (id: number) => void;
+  onNovo: () => void;
+  onExcluir: (i: Item) => void;
+}) {
+  const [busca, setBusca] = useState("");
+  useEffect(() => {
+    const fn = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", fn);
+    return () => window.removeEventListener("keydown", fn);
+  }, [onClose]);
+
+  const q = busca.trim().toLowerCase();
+  const filtrados = (lista ?? []).filter(
+    (i) => !q || `${i.numero} ${i.falecidoNome} ${i.titularNome}`.toLowerCase().includes(q),
+  );
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <div className="absolute inset-0 bg-[#06101c]/40 backdrop-blur-[2px]" onClick={onClose} />
+      <aside className="gaveta-entra absolute inset-y-0 right-0 flex w-full max-w-sm flex-col bg-card shadow-2xl">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold"><Icon name="clock" className="h-4 w-4 text-accent-strong" /> Histórico</h2>
+            <p className="text-xs text-muted">{lista?.length ?? 0} de {limite} · guardados por {dias} dias</p>
+          </div>
+          <button onClick={onClose} title="Fechar" className="grid h-9 w-9 place-items-center rounded-full bg-soft text-muted hover:text-ink">
+            <Icon name="x" className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid gap-3 px-5 py-4">
+          <Btn variant="dark" onClick={onNovo}><Icon name="plus" className="h-4 w-4" /> Novo atendimento</Btn>
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou número…" />
+          <div className="h-1.5 overflow-hidden rounded-full bg-soft">
+            <div className="h-full rounded-full bg-accent-strong transition-all" style={{ width: `${Math.min(100, ((lista?.length ?? 0) / limite) * 100)}%` }} />
+          </div>
+        </div>
+
+        <div className="scroll-thin flex-1 overflow-y-auto px-3 pb-4">
+          {!lista ? (
+            <div className="grid place-items-center py-10 text-muted"><Spinner className="h-5 w-5" /></div>
+          ) : filtrados.length === 0 ? (
+            <p className="px-2 py-10 text-center text-sm text-muted">{lista.length ? "Nada encontrado." : "Nenhum atendimento salvo ainda."}</p>
+          ) : (
+            <ul className="grid gap-1">
+              {filtrados.map((i) => {
+                const ativo = atualId === i.id;
+                return (
+                  <li key={i.id} className={`group flex items-center gap-2 rounded-2xl p-2 transition ${ativo ? "bg-accent/40" : "hover:bg-soft"}`}>
+                    <button onClick={() => onAbrir(i.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-soft text-xs font-bold">{String(i.numero).padStart(2, "0")}</span>
+                      <span className="min-w-0">
+                        <b className="block truncate text-sm">{i.falecidoNome || "Falecido(a) não informado"}</b>
+                        <span className="block truncate text-xs text-muted">{i.titularNome || "—"} · {tempoRelativo(i.updatedAt || i.createdAt)}</span>
+                      </span>
+                    </button>
+                    <button onClick={() => onExcluir(i)} title="Excluir" className="grid h-8 w-8 flex-none place-items-center rounded-full text-muted opacity-60 hover:bg-danger/10 hover:text-danger group-hover:opacity-100">
+                      <Icon name="trash" className="h-4 w-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <p className="border-t border-line px-5 py-3 text-[11px] leading-relaxed text-muted">
+          Guardamos os últimos {limite} atendimentos por {dias} dias. Ao salvar um novo além do limite, o mais antigo sai automaticamente.
+        </p>
+      </aside>
+    </div>
+  );
+}
+
 /* ---------- Centro ---------- */
 function Campo({ f, value, onChange }: { f: FieldDef; value: string; onChange: (v: string) => void }) {
   const props = { value, onChange: (e: { target: { value: string } }) => onChange(e.target.value) };
@@ -372,6 +417,42 @@ function Campo({ f, value, onChange }: { f: FieldDef; value: string; onChange: (
   );
 }
 
+/** Ícone e explicação curta de cada etapa (modo por etapas). */
+const ETAPA: Record<string, { icone: string; dica: string }> = {
+  titular: { icone: "users", dica: "Quem está contratando o serviço." },
+  falecido: { icone: "doc", dica: "Dados da certidão e do óbito." },
+  cerimonia: { icone: "building", dica: "Onde e quando será o velório e o sepultamento." },
+  svo: { icone: "shield", dica: "Encaminhamento ao Serviço de Verificação de Óbito." },
+  thanato: { icone: "flower", dica: "Procedimento de conservação e preparo." },
+  comercial: { icone: "tag", dica: "Urna, pagamento e observações." },
+  comunicacao: { icone: "pen", dica: "Textos da placa e da nota de falecimento." },
+};
+
+type Modo = "etapas" | "folha";
+type Tam = "P" | "M" | "G";
+
+function usePreferencia<T extends string>(chave: string, inicial: T, validos: readonly T[]): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(inicial);
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem(chave) as T | null;
+      if (s && validos.includes(s)) setV(s);
+    } catch {
+      /* sem armazenamento */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave]);
+  const set = (n: T) => {
+    setV(n);
+    try {
+      localStorage.setItem(chave, n);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+  return [v, set];
+}
+
 function Centro({
   atual,
   dados,
@@ -388,6 +469,8 @@ function Centro({
   onAmpliar,
   onPrint,
   onPdf,
+  qtdHistorico,
+  onHistorico,
 }: {
   atual: Atual;
   dados: AtendimentoDados;
@@ -404,40 +487,56 @@ function Centro({
   onAmpliar: () => void;
   onPrint: () => void;
   onPdf: () => void;
+  qtdHistorico: number;
+  onHistorico: () => void;
 }) {
   const def = DOCS.find((d) => d.key === docAtivo)!;
   const set = (k: string, v: string) => onChange({ ...dados, campos: { ...dados.campos, [k]: v } });
   const grupos = GRUPOS.filter((g) => def.grupos.includes(g.id));
   const comItens = COM_ITENS.includes(docAtivo);
-  // A tabela já tem o campo de desconto; evita duplicar no formulário.
   const ocultos = new Set(comItens ? ["orcamento_desconto"] : []);
   if (docAtivo === "placa") for (const k of ["nota_familia", "nota_extra", "nota_frase_final"]) ocultos.add(k);
   if (docAtivo === "nota") ocultos.add("placa_frase");
 
-  const [tamFolha, setTamFolha] = useState<"P" | "M" | "G">("M");
-  useEffect(() => {
-    try {
-      const t = localStorage.getItem("arca_tam_folha");
-      if (t === "P" || t === "M" || t === "G") setTamFolha(t);
-    } catch {
-      /* sem armazenamento */
-    }
-  }, []);
-  const escolherTam = (t: "P" | "M" | "G") => {
-    setTamFolha(t);
-    try {
-      localStorage.setItem("arca_tam_folha", t);
-    } catch {
-      /* sem armazenamento */
-    }
+  const [modo, setModo] = usePreferencia<Modo>("arca_modo_preencher", "etapas", ["etapas", "folha"]);
+  const [tam, setTam] = usePreferencia<Tam>("arca_tam_folha", "M", ["P", "M", "G"]);
+
+  // No modo folha, digitar no campo atualiza o dado-base (e o ajuste do documento, se houver um).
+  const edicao: EdicaoFolha = {
+    get: (k) => resolver(dados, docAtivo)[k] ?? "",
+    set: (k, val) => {
+      const ov = dados.overrides?.[docAtivo];
+      onChange({
+        ...dados,
+        campos: { ...dados.campos, [k]: val },
+        overrides: ov && ov[k] ? { ...dados.overrides, [docAtivo]: { ...ov, [k]: val } } : dados.overrides,
+      });
+    },
   };
+
   const colunas = {
     P: "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
     M: "@3xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]",
     G: "@3xl:grid-cols-[minmax(0,0.55fr)_minmax(0,1.45fr)]",
-  }[tamFolha];
+  }[tam];
+  const larguraFolha = { P: "max-w-[560px]", M: "max-w-[720px]", G: "max-w-none" }[tam];
 
   const titulo = atual.id ? `Atendimento Nº ${String(atual.numero ?? "").padStart(4, "0")}` : "Novo atendimento";
+
+  const SeletorTam = (
+    <span className="flex items-center gap-0.5 rounded-full bg-soft p-0.5" title="Tamanho da folha">
+      {(["P", "M", "G"] as const).map((t) => (
+        <button
+          key={t}
+          onClick={() => setTam(t)}
+          className={`h-7 w-8 rounded-full text-[11px] font-semibold transition ${tam === t ? "bg-nav text-nav-ink" : "text-muted hover:text-ink"}`}
+          aria-label={`Folha ${t === "P" ? "pequena" : t === "M" ? "média" : "grande"}`}
+        >
+          {t}
+        </button>
+      ))}
+    </span>
+  );
 
   return (
     <div className="grid gap-4">
@@ -455,7 +554,11 @@ function Centro({
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Btn size="sm" onClick={onHistorico} title="Ver atendimentos salvos">
+            <Icon name="clock" className="h-3.5 w-3.5" /> Histórico
+            <span className="rounded-full bg-soft px-1.5 text-[10px] font-bold">{qtdHistorico}</span>
+          </Btn>
           {atual.id && <Btn size="sm" onClick={onNovo}><Icon name="plus" className="h-3.5 w-3.5" /> Novo</Btn>}
           <Btn variant="dark" onClick={onSalvar} loading={saving} title="Salvar (Ctrl+S)">
             <Icon name="check" className="h-4 w-4" /> Salvar
@@ -463,10 +566,10 @@ function Centro({
         </div>
       </div>
 
-      <div className="rounded-[28px] border border-line/60 bg-card p-4 sm:p-5">
-        {/* Cabeçalho do documento ativo */}
+      <div className="@container rounded-[28px] border border-line/60 bg-card p-4 sm:p-5">
+        {/* Cabeçalho do documento ativo + escolha do modo */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="font-semibold">{def.titulo}</h2>
             <p className="text-xs text-muted">{def.descricao} · {def.landscape ? "A4 paisagem" : "A4 retrato"}</p>
           </div>
@@ -477,6 +580,27 @@ function Centro({
             <Btn size="sm" onClick={onPdf}><Icon name="download" className="h-3.5 w-3.5" /> PDF</Btn>
             <Btn size="sm" variant="primary" onClick={onPrint}><Icon name="print" className="h-3.5 w-3.5" /> Imprimir</Btn>
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-soft/60 p-1.5">
+          <div className="grid flex-1 grid-cols-2 gap-1 sm:flex-none">
+            {([
+              ["etapas", "Por etapas", "list"],
+              ["folha", "Na folha", "doc"],
+            ] as const).map(([k, t, ic]) => (
+              <button
+                key={k}
+                onClick={() => setModo(k)}
+                className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm transition ${modo === k ? "bg-card font-semibold shadow-sm" : "text-muted hover:text-ink"}`}
+              >
+                <Icon name={ic} className="h-4 w-4" /> {t}
+              </button>
+            ))}
+          </div>
+          <p className="hidden px-2 text-xs text-muted md:block">
+            {modo === "etapas" ? "Preencha os cartões; a folha ao lado se atualiza sozinha." : "Clique nos campos tracejados da folha e digite."}
+          </p>
+          <span className="pr-1">{SeletorTam}</span>
         </div>
 
         {docAtivo === "nota" && (
@@ -490,47 +614,78 @@ function Centro({
           </div>
         )}
 
-        <div className={`mt-4 grid items-start gap-5 ${colunas}`}>
-          {/* Campos */}
-          <div className="grid gap-5">
-            {grupos.map((g) => (
-              <fieldset key={g.id}>
-                <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{g.titulo}</legend>
-                <div className="grid grid-cols-2 gap-3">
-                  {g.fields
-                    .filter((f) => !ocultos.has(f.key))
-                    .map((f) => (
-                      <Campo key={f.key} f={f} value={dados.campos[f.key] ?? ""} onChange={(v) => set(f.key, v)} />
-                    ))}
-                </div>
-              </fieldset>
-            ))}
-            {docAtivo === "placa" && <SimboloPicker campos={dados.campos} set={set} />}
+        {modo === "folha" ? (
+          /* ===== Modo folha: preencher direto no papel ===== */
+          <div className="mt-4">
+            <FolhaPreview
+              doc={docAtivo}
+              dados={dados}
+              empresa={empresa}
+              numero={atual.numero}
+              editavel={edicao}
+              className={`mx-auto p-3 ${larguraFolha}`}
+            />
+            {docAtivo === "placa" && (
+              <div className="mx-auto mt-4 max-w-[720px]">
+                <SimboloPicker campos={dados.campos} set={set} />
+              </div>
+            )}
+            <p className="mt-3 text-center text-xs text-muted">
+              Textos corridos (declarações) usam os mesmos dados dos campos. Para mudar um trecho só neste documento, use “Ampliar / ajustes”.
+            </p>
           </div>
-
-          {/* Folha em tempo real */}
-          <div className="@3xl:sticky @3xl:top-4">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
-              <span>Prévia em tempo real</span>
-              <span className="flex items-center gap-2">
-                <span className="hidden items-center gap-0.5 rounded-full bg-soft p-0.5 @3xl:flex" title="Tamanho da folha">
-                  {(["P", "M", "G"] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => escolherTam(t)}
-                      className={`h-6 w-7 rounded-full text-[11px] font-semibold transition ${tamFolha === t ? "bg-nav text-nav-ink" : "hover:text-ink"}`}
-                      aria-label={`Folha ${t === "P" ? "pequena" : t === "M" ? "média" : "grande"}`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </span>
-                <button onClick={onAmpliar} className="text-accent-strong hover:underline">Ampliar</button>
-              </span>
+        ) : (
+          /* ===== Modo por etapas: cartões + folha ao lado ===== */
+          <div className={`mt-4 grid items-start gap-5 ${colunas}`}>
+            <div className="grid gap-3">
+              {grupos.map((g, idx) => {
+                const campos = g.fields.filter((f) => !ocultos.has(f.key));
+                const feitos = campos.filter((f) => dados.campos[f.key]?.trim()).length;
+                const info = ETAPA[g.id] ?? { icone: "doc", dica: "" };
+                const completo = feitos === campos.length && campos.length > 0;
+                return (
+                  <section key={g.id} className="rounded-3xl border border-line bg-bg/40 p-4">
+                    <header className="mb-3 flex items-start gap-3">
+                      <span className={`grid h-10 w-10 flex-none place-items-center rounded-2xl ${completo ? "bg-ok text-white" : "bg-accent/50 text-accent-ink"}`}>
+                        {completo ? <Icon name="check" className="h-5 w-5" /> : <Icon name={info.icone} className="h-5 w-5" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold">
+                            <span className="mr-1.5 text-muted">{idx + 1}.</span>
+                            {g.titulo}
+                          </h3>
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${completo ? "bg-ok/15 text-ok" : "bg-soft text-muted"}`}>
+                            {feitos}/{campos.length}
+                          </span>
+                        </div>
+                        {info.dica && <p className="text-xs text-muted">{info.dica}</p>}
+                      </div>
+                    </header>
+                    <div className="grid grid-cols-2 gap-3">
+                      {campos.map((f) => (
+                        <Campo key={f.key} f={f} value={dados.campos[f.key] ?? ""} onChange={(v) => set(f.key, v)} />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+              {docAtivo === "placa" && (
+                <section className="rounded-3xl border border-line bg-bg/40 p-4">
+                  <SimboloPicker campos={dados.campos} set={set} />
+                </section>
+              )}
             </div>
-            <FolhaPreview doc={docAtivo} dados={dados} empresa={empresa} numero={atual.numero} className="p-2" />
+
+            <div className="@3xl:sticky @3xl:top-4">
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted">
+                <span>Prévia em tempo real</span>
+                <button onClick={onAmpliar} className="text-accent-strong hover:underline">Ampliar</button>
+              </div>
+              <FolhaPreview doc={docAtivo} dados={dados} empresa={empresa} numero={atual.numero} className="p-2" />
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

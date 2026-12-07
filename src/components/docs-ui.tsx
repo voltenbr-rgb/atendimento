@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Btn, Field, Icon, Input, Modal, Select, Textarea } from "@/components/ui";
-import { DocumentSheet, type Empresa } from "@/components/documents";
+import { DocumentSheet, EdicaoFolhaProvider, type EdicaoFolha, type Empresa } from "@/components/documents";
 import { DOCS, FIELD_MAP, type AtendimentoDados, type DocKey } from "@/lib/fields";
 
 export type Job = { mode: "print" | "pdf"; keys: DocKey[]; id: number };
@@ -122,12 +122,15 @@ export function FolhaPreview({
   empresa,
   numero,
   className = "",
+  editavel,
 }: {
   doc: DocKey;
   dados: AtendimentoDados;
   empresa: Empresa;
   numero?: number;
   className?: string;
+  /** Quando informado, os campos da folha ficam clicáveis para preencher. */
+  editavel?: EdicaoFolha;
 }) {
   const def = DOCS.find((d) => d.key === doc);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -152,7 +155,13 @@ export function FolhaPreview({
     <div ref={boxRef} className={`rounded-2xl bg-soft ${className}`}>
       <div style={{ width: wpx * scale, height: h * scale, margin: "0 auto", overflow: "hidden" }} className="shadow-lg">
         <div ref={sheetRef} style={{ width: wpx, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-          <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+          {editavel ? (
+            <EdicaoFolhaProvider value={editavel}>
+              <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+            </EdicaoFolhaProvider>
+          ) : (
+            <DocumentSheet doc={doc} dados={dados} empresa={empresa} numero={numero} />
+          )}
         </div>
       </div>
     </div>

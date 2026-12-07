@@ -29,11 +29,11 @@ const PASSOS: Passo[] = [
   {
     icone: "doc",
     titulo: "3. Faça um atendimento",
-    texto: "Na aba Atendimentos, os documentos ficam na coluna da esquerda. Clique em um deles: os campos e a folha aparecem no centro, atualizando enquanto você digita.",
+    texto: "Na aba Atendimentos, os documentos ficam na coluna da esquerda. Clique em um deles e escolha como preencher: “Por etapas” (cartões explicados, com a folha ao lado) ou “Na folha” (clique nos campos tracejados da própria folha e digite).",
     dicas: [
       "Preencha uma vez: nome, datas e locais passam para todos os documentos.",
       "O círculo ao lado de cada documento mostra o progresso; o ✓ verde indica que está preenchido.",
-      "Salve com o botão Salvar ou Ctrl+S.",
+      "P / M / G muda o tamanho da folha. Salve com o botão Salvar ou Ctrl+S.",
     ],
   },
   {
@@ -52,7 +52,7 @@ const PASSOS: Passo[] = [
     icone: "print",
     titulo: "6. Imprima ou baixe em PDF",
     texto: "Marque os documentos na coluna da esquerda e clique em Imprimir marcados ou Baixar PDF.",
-    dicas: ["“Prontos” marca só os documentos já preenchidos.", "O histórico fica na coluna da direita: guardamos os últimos 15 atendimentos por 60 dias."],
+    dicas: ["“Prontos” marca só os documentos já preenchidos.", "O botão Histórico abre a lista de atendimentos salvos, com busca: guardamos os últimos 15 por 60 dias."],
   },
   {
     icone: "link",

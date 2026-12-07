@@ -1,10 +1,11 @@
+"use client";
 /**
  * Documentos A4 — cada documento é uma "folha" (.sheet) em papel branco.
  * Todos usam o mesmo conjunto de dados (cascata) e aceitam ajustes pontuais via overrides.
  * Estilos de papel ficam em globals.css (.sheet, .doc-*), garantindo fidelidade tela/PDF/impressão.
  */
-import type { ReactNode } from "react";
-import { DOCS, parseMoney, resolver, totalItens, type AtendimentoDados, type DocKey } from "@/lib/fields";
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { DOCS, GRUPOS, parseMoney, resolver, totalItens, type AtendimentoDados, type DocKey, type FieldDef } from "@/lib/fields";
 import { brl, fmtData, fmtExtenso, fmtHora, fmtTel } from "@/lib/client";
 
 export type Empresa = {
@@ -144,13 +145,93 @@ function FotoFalecido({ v, size = "42mm" }: { v: V; size?: string }) {
 }
 type Props = { doc: DocKey; dados: AtendimentoDados; empresa: Empresa; numero?: number };
 
-/* ---------- Blocos reutilizáveis ---------- */
-function F({ l, v, s }: { l: string; v?: string; s?: 2 | 3 }) {
+/* ---------- Preenchimento direto na folha ---------- */
+/** Quando presente, os campos da folha ficam clicáveis para digitar (só na tela; impressão/PDF não usam). */
+export type EdicaoFolha = { get: (k: string) => string; set: (k: string, v: string) => void };
+const EdicaoCtx = createContext<EdicaoFolha | null>(null);
+export const EdicaoFolhaProvider = EdicaoCtx.Provider;
+
+const DEF_CAMPO = new Map<string, FieldDef>(GRUPOS.flatMap((g) => g.fields).map((f) => [f.key, f]));
+
+function CampoNaFolha({ k, ed, foco, onFim }: { k: string; ed: EdicaoFolha; foco: boolean; onFim: () => void }) {
+  const def = DEF_CAMPO.get(k);
+  const valor = ed.get(k);
+  const comum = {
+    autoFocus: foco,
+    className: "doc-input",
+    value: valor,
+    title: def?.label,
+    onKeyDown: (e: { key: string; shiftKey?: boolean; preventDefault: () => void }) => {
+      if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey && def?.type !== "textarea")) {
+        e.preventDefault();
+        onFim();
+      }
+    },
+  };
+  if (def?.type === "select")
+    return (
+      <select {...comum} onChange={(e) => ed.set(k, e.target.value)}>
+        <option value="">Selecione…</option>
+        {def.options?.map((o) => <option key={o}>{o}</option>)}
+      </select>
+    );
+  if (def?.type === "textarea") return <textarea {...comum} rows={3} onChange={(e) => ed.set(k, e.target.value)} />;
+  const tipo = def?.type === "date" || def?.type === "time" ? def.type : def?.type === "tel" ? "tel" : "text";
+  return <input {...comum} type={tipo} placeholder={def?.label ?? ""} onChange={(e) => ed.set(k, e.target.value)} />;
+}
+
+/** Envolve qualquer trecho da folha tornando-o editável pelos campos indicados. */
+function Editavel({ k, className = "", style, children, rotulo }: { k?: string | string[]; className?: string; style?: CSSProperties; children: ReactNode; rotulo?: ReactNode }) {
+  const ed = useContext(EdicaoCtx);
+  const [editando, setEditando] = useState(false);
+  const chaves = k ? (Array.isArray(k) ? k : [k]) : [];
+  if (!ed || !chaves.length) return <div className={className} style={style}>{rotulo}{children}</div>;
+  if (editando)
+    return (
+      <div
+        className={`${className} doc-editando`}
+        style={style}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEditando(false);
+        }}
+      >
+        {rotulo}
+        <div className="doc-inputs">
+          {chaves.map((c, i) => (
+            <CampoNaFolha key={c} k={c} ed={ed} foco={i === 0} onFim={() => setEditando(false)} />
+          ))}
+        </div>
+      </div>
+    );
   return (
-    <div className={`doc-f ${s ? `s${s}` : ""}`}>
-      <small>{l}</small>
-      <div>{v || "\u00A0"}</div>
+    <div
+      className={`${className} doc-clicavel`}
+      style={style}
+      role="button"
+      tabIndex={0}
+      title="Clique para preencher"
+      onClick={() => setEditando(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setEditando(true);
+        }
+      }}
+    >
+      {rotulo}
+      {children}
     </div>
+  );
+}
+
+/* ---------- Blocos reutilizáveis ---------- */
+function F({ l, v, s, k }: { l: string; v?: string; s?: 2 | 3; k?: string | string[] }) {
+  const ed = useContext(EdicaoCtx);
+  const vazio = ed && k ? <span className="doc-vazio">clique para preencher</span> : "\u00A0";
+  return (
+    <Editavel k={k} className={`doc-f ${s ? `s${s}` : ""}`} rotulo={<small>{l}</small>}>
+      <div>{v || vazio}</div>
+    </Editavel>
   );
 }
 
@@ -203,12 +284,12 @@ function Titular({ v }: { v: V }) {
     <>
       <Sec>Titular / Responsável</Sec>
       <div className="doc-grid">
-        <F l="Nome" v={v.titular_nome} s={2} />
-        <F l="Parentesco" v={v.titular_parentesco} />
-        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
-        <F l="CPF" v={v.titular_cpf} />
-        <F l="RG" v={v.titular_rg} />
-        <F l="Endereço" v={v.titular_endereco} s={2} />
+        <F k="titular_nome" l="Nome" v={v.titular_nome} s={2} />
+        <F k="titular_parentesco" l="Parentesco" v={v.titular_parentesco} />
+        <F k="titular_telefone" l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F k="titular_cpf" l="CPF" v={v.titular_cpf} />
+        <F k="titular_rg" l="RG" v={v.titular_rg} />
+        <F k="titular_endereco" l="Endereço" v={v.titular_endereco} s={2} />
       </div>
     </>
   );
@@ -219,20 +300,20 @@ function Falecido({ v, completo = true }: { v: V; completo?: boolean }) {
     <>
       <Sec>Falecido(a)</Sec>
       <div className="doc-grid c3">
-        <F l="Nome completo" v={v.falecido_nome} s={3} />
-        <F l="Idade" v={v.falecido_idade} />
-        <F l="Nascimento" v={fmtData(v.falecido_nascimento)} />
-        <F l="Falecimento" v={dh(v.falecido_data_obito, v.falecido_hora_obito)} />
-        <F l="Local do óbito" v={v.falecido_local_obito} s={3} />
+        <F k="falecido_nome" l="Nome completo" v={v.falecido_nome} s={3} />
+        <F k="falecido_idade" l="Idade" v={v.falecido_idade} />
+        <F k="falecido_nascimento" l="Nascimento" v={fmtData(v.falecido_nascimento)} />
+        <F k={["falecido_data_obito", "falecido_hora_obito"]} l="Falecimento" v={dh(v.falecido_data_obito, v.falecido_hora_obito)} />
+        <F k="falecido_local_obito" l="Local do óbito" v={v.falecido_local_obito} s={3} />
         {completo && (
           <>
-            <F l="CPF" v={v.falecido_cpf} />
-            <F l="Estado civil" v={v.falecido_estado_civil} />
-            <F l="Naturalidade" v={v.falecido_naturalidade} />
-            <F l="Pai" v={v.falecido_pai} s={2} />
-            <F l="Profissão" v={v.falecido_profissao} />
-            <F l="Mãe" v={v.falecido_mae} s={2} />
-            <F l="Religião" v={v.falecido_religiao} />
+            <F k="falecido_cpf" l="CPF" v={v.falecido_cpf} />
+            <F k="falecido_estado_civil" l="Estado civil" v={v.falecido_estado_civil} />
+            <F k="falecido_naturalidade" l="Naturalidade" v={v.falecido_naturalidade} />
+            <F k="falecido_pai" l="Pai" v={v.falecido_pai} s={2} />
+            <F k="falecido_profissao" l="Profissão" v={v.falecido_profissao} />
+            <F k="falecido_mae" l="Mãe" v={v.falecido_mae} s={2} />
+            <F k="falecido_religiao" l="Religião" v={v.falecido_religiao} />
           </>
         )}
       </div>
@@ -245,11 +326,11 @@ function Cerimonia({ v }: { v: V }) {
     <>
       <Sec>Velório e {v.sepultamento_tipo === "Cremação" ? "cremação" : "sepultamento"}</Sec>
       <div className="doc-grid">
-        <F l="Local do velório" v={v.capela_local || v.residencia_endereco} s={2} />
-        <F l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
-        <F l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
-        <F l={v.sepultamento_tipo === "Cremação" ? "Crematório" : "Cemitério"} v={v.sepultamento_local} />
-        <F l="Data e hora" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
+        <F k="capela_local" l="Local do velório" v={v.capela_local || v.residencia_endereco} s={2} />
+        <F k={["capela_inicio_data", "capela_inicio_hora"]} l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F k={["capela_fim_data", "capela_fim_hora"]} l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F k="sepultamento_local" l={v.sepultamento_tipo === "Cremação" ? "Crematório" : "Cemitério"} v={v.sepultamento_local} />
+        <F k={["sepultamento_data", "sepultamento_hora"]} l="Data e hora" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
       </div>
     </>
   );
@@ -259,7 +340,9 @@ function Obs({ v }: { v: V }) {
   return (
     <>
       <Sec>Observações</Sec>
-      <div style={{ minHeight: "18mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>{v.observacoes}</div>
+      <Editavel k="observacoes" style={{ minHeight: "18mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>
+        {v.observacoes}
+      </Editavel>
     </>
   );
 }
@@ -282,8 +365,8 @@ function DocAtendimento({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Emp
       <Cerimonia v={v} />
       <Sec>Serviço contratado</Sec>
       <div className="doc-grid">
-        <F l="Urna" v={v.urna_nome} />
-        <F l="Forma de pagamento" v={v.forma_pagamento} />
+        <F k="urna_nome" l="Urna" v={v.urna_nome} />
+        <F k="forma_pagamento" l="Forma de pagamento" v={v.forma_pagamento} />
         <F l="Valor total" v={t.bruto ? brl(t.total) : ""} />
         <F l="Desconto" v={t.desc ? brl(t.desc) : ""} />
       </div>
@@ -303,12 +386,12 @@ function DocSvo({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
       <Falecido v={v} completo={false} />
       <Sec>Dados da verificação</Sec>
       <div className="doc-grid">
-        <F l="SVO / unidade de destino" v={v.svo_local} s={2} />
-        <F l="Médico responsável" v={v.svo_medico} />
-        <F l="CRM" v={v.svo_crm} />
-        <F l="Nº da Declaração de Óbito" v={v.svo_declaracao} />
-        <F l="Data do encaminhamento" v={fmtData(v.data)} />
-        <F l="Causa presumida / informada" v={v.svo_causa} s={2} />
+        <F k="svo_local" l="SVO / unidade de destino" v={v.svo_local} s={2} />
+        <F k="svo_medico" l="Médico responsável" v={v.svo_medico} />
+        <F k="svo_crm" l="CRM" v={v.svo_crm} />
+        <F k="svo_declaracao" l="Nº da Declaração de Óbito" v={v.svo_declaracao} />
+        <F k="data" l="Data do encaminhamento" v={fmtData(v.data)} />
+        <F k="svo_causa" l="Causa presumida / informada" v={v.svo_causa} s={2} />
       </div>
       <p className="doc-p" style={{ marginTop: 14 }}>
         Encaminhamos o(a) falecido(a) <b>{v.falecido_nome || "________________________"}</b>, falecido(a) em{" "}
@@ -330,10 +413,10 @@ function DocThanato({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
       <Falecido v={v} completo={false} />
       <Sec>Procedimento</Sec>
       <div className="doc-grid">
-        <F l="Procedimento" v={v.thanato_procedimento} />
-        <F l="Responsável técnico" v={v.thanato_responsavel} />
-        <F l="Data" v={fmtData(v.thanato_data || v.data)} />
-        <F l="Hora" v={fmtHora(v.thanato_hora)} />
+        <F k="thanato_procedimento" l="Procedimento" v={v.thanato_procedimento} />
+        <F k="thanato_responsavel" l="Responsável técnico" v={v.thanato_responsavel} />
+        <F k="thanato_data" l="Data" v={fmtData(v.thanato_data || v.data)} />
+        <F k="thanato_hora" l="Hora" v={fmtHora(v.thanato_hora)} />
       </div>
       <Sec>Observações técnicas</Sec>
       <div style={{ minHeight: "22mm", whiteSpace: "pre-wrap", fontSize: "10pt", borderBottom: "1px solid #999" }}>{v.thanato_obs}</div>
@@ -356,11 +439,11 @@ function DocCapela({ v, e, numero }: { v: V; e: Empresa; numero?: number }) {
       <Falecido v={v} completo={false} />
       <Sec>Dados da capela</Sec>
       <div className="doc-grid">
-        <F l="Capela / local" v={v.capela_local} s={2} />
-        <F l="Início do velório" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
-        <F l="Término do velório" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
-        <F l="Urna" v={v.urna_nome} />
-        <F l="Destinação" v={`${v.sepultamento_tipo ?? ""} ${v.sepultamento_local ? `— ${v.sepultamento_local}` : ""}`.trim()} />
+        <F k="capela_local" l="Capela / local" v={v.capela_local} s={2} />
+        <F k={["capela_inicio_data", "capela_inicio_hora"]} l="Início do velório" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F k={["capela_fim_data", "capela_fim_hora"]} l="Término do velório" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F k="urna_nome" l="Urna" v={v.urna_nome} />
+        <F k={["sepultamento_tipo", "sepultamento_local"]} l="Destinação" v={`${v.sepultamento_tipo ?? ""} ${v.sepultamento_local ? `— ${v.sepultamento_local}` : ""}`.trim()} />
       </div>
       <Titular v={v} />
       <Obs v={v} />
@@ -381,11 +464,11 @@ function DocResidencia({ v, e, numero }: { v: V; e: Empresa; numero?: number }) 
       <Falecido v={v} completo={false} />
       <Sec>Local e horário</Sec>
       <div className="doc-grid">
-        <F l="Endereço do velório" v={v.residencia_endereco || v.titular_endereco} s={2} />
-        <F l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
-        <F l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
-        <F l="Sepultamento / cremação" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
-        <F l="Local" v={v.sepultamento_local} />
+        <F k="residencia_endereco" l="Endereço do velório" v={v.residencia_endereco || v.titular_endereco} s={2} />
+        <F k={["capela_inicio_data", "capela_inicio_hora"]} l="Início" v={dh(v.capela_inicio_data, v.capela_inicio_hora)} />
+        <F k={["capela_fim_data", "capela_fim_hora"]} l="Término" v={dh(v.capela_fim_data, v.capela_fim_hora)} />
+        <F k={["sepultamento_data", "sepultamento_hora"]} l="Sepultamento / cremação" v={dh(v.sepultamento_data, v.sepultamento_hora)} />
+        <F k="sepultamento_local" l="Local" v={v.sepultamento_local} />
       </div>
       <Titular v={v} />
       <Sec>Orientações à família</Sec>
@@ -410,9 +493,9 @@ function DocOrcamento({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empre
       <Head e={e} numero={numero} data={v.data} />
       <div className="doc-title">Orçamento de Serviços</div>
       <div className="doc-grid">
-        <F l="Cliente" v={v.titular_nome} s={2} />
-        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
-        <F l="Falecido(a)" v={v.falecido_nome} />
+        <F k="titular_nome" l="Cliente" v={v.titular_nome} s={2} />
+        <F k="titular_telefone" l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F k="falecido_nome" l="Falecido(a)" v={v.falecido_nome} />
       </div>
       <table className="doc-table" style={{ marginTop: 14 }}>
         <thead>
@@ -452,8 +535,8 @@ function DocOrcamento({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empre
         <span>{brl(t.total)}</span>
       </div>
       <div className="doc-grid" style={{ marginTop: 14 }}>
-        <F l="Forma de pagamento" v={v.forma_pagamento} />
-        <F l="Validade do orçamento" v={v.orcamento_validade} />
+        <F k="forma_pagamento" l="Forma de pagamento" v={v.forma_pagamento} />
+        <F k="orcamento_validade" l="Validade do orçamento" v={v.orcamento_validade} />
       </div>
       <Obs v={v} />
       <Local e={e} data={v.data} />
@@ -468,9 +551,9 @@ function DocOrdem({ v, d, e, numero }: { v: V; d: AtendimentoDados; e: Empresa; 
       <Head e={e} numero={numero} data={v.data} />
       <div className="doc-title">Ordem de Serviço{numero ? ` Nº ${String(numero).padStart(4, "0")}` : ""}</div>
       <div className="doc-grid">
-        <F l="Contratante" v={v.titular_nome} s={2} />
-        <F l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
-        <F l="Falecido(a)" v={v.falecido_nome} />
+        <F k="titular_nome" l="Contratante" v={v.titular_nome} s={2} />
+        <F k="titular_telefone" l="Telefone" v={fmtTel(v.titular_telefone ?? "")} />
+        <F k="falecido_nome" l="Falecido(a)" v={v.falecido_nome} />
       </div>
       <Falecido v={v} completo={false} />
       <Cerimonia v={v} />
