@@ -97,7 +97,7 @@ export const GRUPOS: GroupDef[] = [
   },
   {
     id: "thanato",
-    titulo: "Tanatopraxia (Thanato)",
+    titulo: "Tanatopraxia",
     fields: [
       { key: "thanato_procedimento", label: "Procedimento", type: "select", options: ["Conservação", "Formolização", "Higienização e preparo", "Embalsamamento"] },
       { key: "thanato_responsavel", label: "Responsável técnico" },
@@ -178,7 +178,7 @@ export const DOCS: DocDef[] = [
   },
   {
     key: "thanato",
-    titulo: "Thanato",
+    titulo: "Tanato",
     descricao: "Autorização de tanatopraxia",
     fields: ["data", "thanato_procedimento", "thanato_responsavel", "thanato_data", "thanato_hora", "thanato_obs"],
     grupos: ["falecido", "thanato", "titular"],

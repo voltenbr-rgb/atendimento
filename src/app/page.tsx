@@ -3,7 +3,7 @@ import { MasterTrigger, SignupForm } from "@/components/landing";
 import { Icon, Marca, ThemeToggle } from "@/components/ui";
 
 const TEM = [
-  ["doc", "9 documentos em cascata", "Preencha uma vez: Atendimento, SVO, Thanato, Capela, Residência, Orçamento, Ordem de Serviço, Placa e Nota de Falecimento."],
+  ["doc", "9 documentos em cascata", "Preencha uma vez: Atendimento, SVO, Tanato, Capela, Residência, Orçamento, Ordem de Serviço, Placa e Nota de Falecimento."],
   ["print", "A4 impecável", "Pré-visualização fiel, impressão e PDF em lote, com margens corretas. A placa sai em paisagem."],
   ["box", "Estoque de urnas e coroas", "Fotos comprimidas, valores, descrição do que acompanha, quantidades e descontos flexíveis."],
   ["link", "Link para atendentes", "Consulta rápida no celular com fotos, preços e disponibilidade — sem precisar de login."],
@@ -74,7 +74,7 @@ export default function Home() {
             <div className="rounded-[32px] bg-nav p-6 text-nav-ink">
               <p className="text-xs uppercase tracking-widest opacity-60">Fluxo em cascata</p>
               <ul className="mt-4 space-y-2.5 text-sm">
-                {["Atendimento", "SVO", "Thanato", "Capela", "Residência", "Orçamento", "Ordem de Serviço", "Placa (paisagem)", "Nota de Falecimento"].map((d, i) => (
+                {["Atendimento", "SVO", "Tanato", "Capela", "Residência", "Orçamento", "Ordem de Serviço", "Placa (paisagem)", "Nota de Falecimento"].map((d, i) => (
                   <li key={d} className="flex items-center gap-3">
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-[11px] font-bold text-accent-ink">{i + 1}</span>
                     {d}
